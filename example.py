@@ -16,7 +16,7 @@ from doc_parse_convert import (
     convert_epub_to_html,
     convert_epub_to_txt
 )
-from doc_parse_convert.image_extraction import ImageContentExtractor, ImageType
+from doc_parse_convert.image_extraction import ImageContentExtractor
 from doc_parse_convert.ai.client import AIClient
 
 
@@ -181,25 +181,20 @@ def demo_image_extraction_from_file():
     try:
         result = extractor.extract(image_path)
 
-        print(f"Image Type: {result.image_type}")
-        print(f"Description: {result.description}")
-
-        # Handle different content types
-        if result.image_type == ImageType.TABLE and result.content:
+        # The extractor returns quantitative data only: a markdown table
+        # and/or a list of chart data points. Both may be empty for images
+        # that are neither tables nor charts (photos, diagrams, text).
+        if result.markdown_table:
             print("\nTable Content (Markdown):")
-            print(result.content.markdown_content[:500] + "...")
+            print(result.markdown_table)
 
-        elif result.image_type == ImageType.CHART_OR_GRAPH and result.content:
-            print(f"\nChart Type: {result.content.chart_type}")
-            print(f"Summary: {result.content.summary}")
-            if result.content.data_points:
-                print(f"Data Points: {len(result.content.data_points)}")
-                print(f"Sample: {result.content.data_points[:3]}")
+        if result.chart_data:
+            print(f"\nChart with {len(result.chart_data)} data points:")
+            for dp in result.chart_data:
+                print(f"  {dp.label}: {dp.value}")
 
-        elif result.image_type == ImageType.COMPOUND and result.content:
-            print(f"\nCompound Image with {len(result.content.elements)} elements:")
-            for i, element in enumerate(result.content.elements):
-                print(f"  {i+1}. {element.image_type}: {element.description[:50]}")
+        if not result.markdown_table and not result.chart_data:
+            print("No quantitative data extracted from this image.")
 
     except Exception as e:
         print(f"Error: {e}")
@@ -227,13 +222,15 @@ def demo_image_extraction_from_bytes():
         image_bytes = f.read()
 
     result = extractor.extract(image_bytes, mime_type="image/png")
-    print(f"From bytes - Type: {result.image_type}, Description: {result.description[:100]}")
+    print(f"From bytes - table: {bool(result.markdown_table)}, "
+          f"chart points: {len(result.chart_data or [])}")
 
     # Example 2: From base64-encoded data
     import base64
     base64_data = base64.b64encode(image_bytes).decode()
     result = extractor.extract(base64_data, mime_type="image/png")
-    print(f"From base64 - Type: {result.image_type}, Description: {result.description[:100]}")
+    print(f"From base64 - table: {bool(result.markdown_table)}, "
+          f"chart points: {len(result.chart_data or [])}")
 
 
 def demo_image_extraction_from_pdf():
@@ -278,11 +275,13 @@ def demo_image_extraction_from_pdf():
 
             # Extract content from the image
             result = image_extractor.extract(image_bytes, mime_type=mime_type)
-            print(f"  Type: {result.image_type}")
-            print(f"  Description: {result.description[:100]}")
 
-            if result.image_type == ImageType.TABLE and result.content:
-                print(f"  Table found with markdown content ({len(result.content.markdown_content)} chars)")
+            if result.markdown_table:
+                print(f"  Table found ({len(result.markdown_table)} chars of markdown)")
+            if result.chart_data:
+                print(f"  Chart found with {len(result.chart_data)} data points")
+            if not result.markdown_table and not result.chart_data:
+                print("  No quantitative data extracted")
 
     finally:
         processor.close()
@@ -356,7 +355,7 @@ if __name__ == "__main__":
     print("ai_client = AIClient(config)")
     print("extractor = ImageContentExtractor(ai_client, config)")
     print("result = extractor.extract('image.png')  # or bytes, or base64")
-    print(f"# Returns: image_type, description, and structured content")
+    print("# Returns: markdown_table (str) and/or chart_data (list of DataPoint)")
 
     # Example 3: Document structure
     print("\n3. Document Structure Analysis")

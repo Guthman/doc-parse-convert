@@ -92,6 +92,7 @@ class ProcessingConfig:
     jina_api_token: Optional[str] = None
     gcs_bucket_name: Optional[str] = None
     service_account_json: Optional[str] = None  # Raw JSON string of service account credentials
+    gcs_default_prefix: Optional[str] = None  # Default path prefix for uploads
 
     # Extraction strategy configuration
     toc_extraction_strategy: ExtractionStrategy = ExtractionStrategy.NATIVE  # Strategy for table of contents extraction
@@ -117,6 +118,18 @@ class ProcessingConfig:
 
     def __post_init__(self):
         """Validate configuration after initialization."""
+        # Auto-populate service_account_json from service_account_file if not provided
+        if self.service_account_file and not self.service_account_json:
+            try:
+                sa_path = Path(self.service_account_file)
+                if sa_path.exists():
+                    self.service_account_json = sa_path.read_text(encoding='utf-8')
+                    logger.debug("Loaded service_account_json from service_account_file")
+                else:
+                    logger.warning(f"Service account file not found: {self.service_account_file}")
+            except Exception as e:
+                logger.warning(f"Failed to read service account file: {e}")
+
         # Validate pandoc executable
         if self.pandoc_executable not in ALLOWED_PANDOC_EXECUTABLES:
             raise ValueError(

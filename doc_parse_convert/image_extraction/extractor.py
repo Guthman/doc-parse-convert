@@ -1,5 +1,8 @@
 """
 Image content extractor for analyzing and extracting structured data from images.
+
+This module uses a simplified extraction approach focused on quantitative data,
+designed to minimize API errors by using a flat response schema.
 """
 
 import base64
@@ -13,12 +16,9 @@ from vertexai.generative_models import Part
 from doc_parse_convert.ai.client import AIClient
 from doc_parse_convert.config import ProcessingConfig, logger
 from doc_parse_convert.exceptions import AIExtractionError
-from doc_parse_convert.image_extraction.image_types import ImageType
 from doc_parse_convert.image_extraction.schemas import (
     ExtractedImageData,
-    TableData,
-    ChartData,
-    CompoundData,
+    DataPoint,
     get_image_extraction_schema,
 )
 from doc_parse_convert.image_extraction.prompts import get_image_extraction_prompt
@@ -57,8 +57,11 @@ class ImageContentExtractor:
         >>>
         >>> # Extract from file path
         >>> result = extractor.extract("path/to/image.png")
-        >>> print(result.image_type)
-        >>> print(result.description)
+        >>> if result.markdown_table:
+        ...     print(result.markdown_table)
+        >>> if result.chart_data:
+        ...     for dp in result.chart_data:
+        ...         print(f"{dp.label}: {dp.value}")
     """
 
     def __init__(self, ai_client: AIClient, config: ProcessingConfig):
@@ -131,7 +134,16 @@ class ImageContentExtractor:
             # Convert to Pydantic model
             result = self._parse_response(response_data)
 
-            logger.info(f"Successfully extracted content: type={result.image_type.value}")
+            # Log what was extracted
+            extracted_types = []
+            if result.markdown_table:
+                extracted_types.append("table")
+            if result.chart_data:
+                extracted_types.append(f"chart ({len(result.chart_data)} data points)")
+            if not extracted_types:
+                extracted_types.append("no quantitative data")
+            logger.info(f"Successfully extracted: {', '.join(extracted_types)}")
+
             return result
 
         except json.JSONDecodeError as e:
@@ -241,32 +253,15 @@ class ImageContentExtractor:
         Returns:
             ExtractedImageData model
         """
-        image_type = ImageType(response_data["image_type"])
-        description = response_data["description"]
-        confidence = response_data.get("confidence")
-        content_data = response_data.get("content")
-
-        content = None
-        if content_data:
-            if image_type == ImageType.TABLE:
-                content = TableData(
-                    markdown_content=content_data.get("markdown_content", "")
-                )
-            elif image_type == ImageType.CHART_OR_GRAPH:
-                content = ChartData(
-                    chart_type=content_data.get("chart_type", "unknown"),
-                    summary=content_data.get("summary", ""),
-                    data_points=content_data.get("data_points")
-                )
-            elif image_type == ImageType.COMPOUND:
-                elements = []
-                for elem in content_data.get("elements", []):
-                    elements.append(self._parse_response(elem))
-                content = CompoundData(elements=elements)
+        # Parse chart_data if present
+        chart_data = None
+        if response_data.get("chart_data"):
+            chart_data = [
+                DataPoint(label=dp["label"], value=dp["value"])
+                for dp in response_data["chart_data"]
+            ]
 
         return ExtractedImageData(
-            image_type=image_type,
-            description=description,
-            content=content,
-            confidence=confidence
+            markdown_table=response_data.get("markdown_table"),
+            chart_data=chart_data
         )

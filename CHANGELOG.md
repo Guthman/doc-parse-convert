@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2025-12-26
+
+### Changed (BREAKING)
+
+- Reworked image content extraction to a simplified, flat schema
+  - `ExtractedImageData` now exposes only `markdown_table` (Optional[str]) and `chart_data` (Optional[List[DataPoint]])
+  - `DataPoint` has just `label` (str) and `value` (float)
+  - **Removed** `ImageType`, `TableData`, `ChartData`, `CompoundData`, and the `image_type`, `description`, `content`, and `confidence` fields
+  - Motivation: the previous nested/recursive schema was unreliable and triggered Vertex AI API errors (InvalidArgument/503)
+  - Consequence: image classification, prose descriptions, compound sub-figure handling, and confidence scoring are no longer produced. Images that are neither a table nor a chart (photographs, diagrams, text blocks) return empty fields.
+- `upload_to_gcs` now auto-detects the upload `Content-Type` from the file extension (previously hardcoded to `text/html`)
+- Updated dependency version ranges
+  - Pillow: `>=9.0.0,<13.0.0` (expanded upper bound)
+  - tenacity: `>=8.0.0,<10.0.0` (expanded upper bound)
+- Raised minimum supported Python to `>=3.10` (the codebase uses PEP 604 / PEP 585 syntax)
+
+### Added
+
+- Optional `metadata` parameter to `ImageContentExtractor.extract()`
+  - Allows passing contextual information (chapter, page number, document title, etc.) into the extraction prompt
+- GCS batch upload utilities in `doc_parse_convert.conversion.storage`
+  - `upload_to_gcs_batch` for uploading many files in parallel, continuing on individual errors
+  - `upload_manifest_images` for uploading images referenced by a manifest and annotating each entry with its `gcs_url`
+  - `UploadResult` and `BatchUploadResult` result dataclasses
+- `upload_to_gcs` gained `gcs_prefix`, `content_type`, and `access_token` keyword arguments
+- New `gcs_default_prefix` configuration option for a default upload path prefix
+- `ProcessingConfig` now auto-loads `service_account_json` from `service_account_file` when only the file path is provided
+- New utility scripts for EPUB image extraction (in `todo/html-image-extraction/`)
+  - `analyze_xhtml_structure.py` for analyzing EPUB XHTML structure
+  - `extract_images_from_epub.py` for extracting images with comprehensive metadata
+
+### Improved
+
+- Image extraction prompt rewritten to be concise and focused on quantitative data (tables and chart data points), reducing API errors
+- Example script updated to demonstrate the simplified extraction API
+
 ## [0.6.0] - 2025-11-19
 
 ### Added

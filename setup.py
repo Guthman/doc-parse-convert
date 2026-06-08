@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="doc_parse_convert",
-    version="0.6.1",
+    version="0.7.0",
     author="Guthman",
     description="Utilities for document content extraction and conversion",
     long_description=open("README.md", "r").read(),
@@ -21,9 +21,13 @@ setup(
         "beautifulsoup4>=4.9.0,<5.0.0",
         "requests>=2.25.0,<3.0.0",
     ],
-    python_requires=">=3.7",
+    python_requires=">=3.10",
     classifiers=[
         "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
         "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],

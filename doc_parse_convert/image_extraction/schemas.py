@@ -1,72 +1,51 @@
 """
 Pydantic schemas and Gemini response schemas for image content extraction.
+
+This module uses a simplified, flat schema designed to minimize API errors
+by avoiding nested structures and recursive definitions.
 """
 
-from typing import List, Dict, Any, Optional, Union
+from typing import List, Optional
 from pydantic import BaseModel, Field
 
-from doc_parse_convert.image_extraction.image_types import ImageType
 
+class DataPoint(BaseModel):
+    """A single data point extracted from a chart or graph."""
 
-class TableData(BaseModel):
-    """Extracted data from a table image."""
-
-    markdown_content: str = Field(
-        description="The full content of the table in GitHub-flavored Markdown format."
+    label: str = Field(
+        description="The label for the data point (e.g., category name, x-axis value)."
     )
-
-
-class ChartData(BaseModel):
-    """Extracted data from a chart or graph image."""
-
-    chart_type: str = Field(
-        description="The type of chart, e.g., 'line graph', 'bar chart', 'pie chart', 'scatter plot'."
-    )
-    summary: str = Field(
-        description="A detailed summary of the chart, including its title, axes labels, trends, and key insights."
-    )
-    data_points: Optional[List[Dict[str, Any]]] = Field(
-        None,
-        description="Extracted numeric data points, if discernible with high confidence. E.g., [{'x': 4.5, 'y': 3.5}, ...]."
-    )
-
-
-class CompoundData(BaseModel):
-    """Extracted data from a compound image with multiple sub-parts."""
-
-    elements: List["ExtractedImageData"] = Field(
-        description="A list of extraction results for each sub-image found."
+    value: float = Field(
+        description="The numeric value of the data point."
     )
 
 
 class ExtractedImageData(BaseModel):
-    """Main result of image content extraction."""
+    """
+    Main result of image content extraction.
 
-    image_type: ImageType = Field(
-        description="The classification of the image content."
-    )
-    description: str = Field(
-        description="A brief, one-sentence description of the overall image."
-    )
-    content: Optional[Union[TableData, ChartData, CompoundData]] = Field(
+    Uses a flat structure where the model populates whichever field
+    is appropriate for the image content (table or chart data).
+    """
+
+    markdown_table: Optional[str] = Field(
         None,
-        description="Structured data extracted from the image. Present for TABLE, CHART_OR_GRAPH, and COMPOUND types."
+        description="If the image contains a table, its full content in GitHub-flavored Markdown format."
     )
-    confidence: Optional[float] = Field(
+    chart_data: Optional[List[DataPoint]] = Field(
         None,
-        ge=0.0,
-        le=1.0,
-        description="Extraction quality score 0.0-1.0. Low values indicate blurry images or uncertain data."
+        description="If the image contains a chart/graph, the extracted data points."
     )
-
-
-# Update forward references for recursive model
-CompoundData.model_rebuild()
 
 
 def get_image_extraction_schema() -> dict:
     """
-    Get the response schema for image content extraction.
+    Get the simplified response schema for image content extraction.
+
+    This flat schema is designed to reduce 503 errors by:
+    - Avoiding nested objects
+    - Removing recursive structures
+    - Focusing only on quantitative data extraction
 
     Returns:
         dict: Image extraction response schema for Gemini API
@@ -74,64 +53,27 @@ def get_image_extraction_schema() -> dict:
     return {
         "type": "OBJECT",
         "properties": {
-            "image_type": {
+            "markdown_table": {
                 "type": "STRING",
-                "enum": [t.value for t in ImageType]
+                "description": "If the image contains a table, extract its full content in GitHub-flavored Markdown format."
             },
-            "description": {
-                "type": "STRING",
-                "description": "A brief, one-sentence description of the overall image."
-            },
-            "confidence": {
-                "type": "NUMBER",
-                "description": "Extraction quality 0.0-1.0. Use 1.0 for clear images, 0.5 for partially readable, 0.0 for blurry/illegible."
-            },
-            "content": {
-                "type": "OBJECT",
-                "description": "Structured data extracted based on image type.",
-                "properties": {
-                    "markdown_content": {
-                        "type": "STRING",
-                        "description": "For TABLE type: full table in Markdown format."
-                    },
-                    "chart_type": {
-                        "type": "STRING",
-                        "description": "For CHART_OR_GRAPH type: the type of chart."
-                    },
-                    "summary": {
-                        "type": "STRING",
-                        "description": "For CHART_OR_GRAPH type: detailed summary of the chart."
-                    },
-                    "data_points": {
-                        "type": "ARRAY",
-                        "description": "For CHART_OR_GRAPH type: extracted numeric data points.",
-                        "items": {
-                            "type": "OBJECT",
-                            "properties": {
-                                "label": {"type": "STRING"},
-                                "x": {"type": "NUMBER"},
-                                "y": {"type": "NUMBER"},
-                                "value": {"type": "NUMBER"}
-                            }
+            "chart_data": {
+                "type": "ARRAY",
+                "description": "If the image contains a chart or graph, extract the data points.",
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "label": {
+                            "type": "STRING",
+                            "description": "The label for this data point (category, x-axis value, etc.)."
+                        },
+                        "value": {
+                            "type": "NUMBER",
+                            "description": "The numeric value of this data point."
                         }
                     },
-                    "elements": {
-                        "type": "ARRAY",
-                        "description": "For COMPOUND type: extraction results for each sub-image.",
-                        "items": {
-                            "type": "OBJECT",
-                            "properties": {
-                                "image_type": {
-                                    "type": "STRING",
-                                    "enum": [t.value for t in ImageType]
-                                },
-                                "description": {"type": "STRING"},
-                                "content": {"type": "OBJECT"}
-                            }
-                        }
-                    }
+                    "required": ["label", "value"]
                 }
             }
-        },
-        "required": ["image_type", "description"]
+        }
     }
