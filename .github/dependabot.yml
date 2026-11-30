@@ -1,0 +1,71 @@
+version: 2
+
+# Version updates for every dependency source in the repo. Security updates are
+# enabled separately in the repository settings and are not delayed by cooldown.
+updates:
+  # ──────────────────────────────────────────────
+  # GitHub Actions (SHA pins + version comments) — weekly, Monday
+  # ──────────────────────────────────────────────
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      timezone: "Europe/Amsterdam"
+    commit-message:
+      prefix: "chore(deps):"
+    labels:
+      - "dependencies"
+    groups:
+      github-actions-all:
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+
+  # ──────────────────────────────────────────────
+  # Python — weekly, Tuesday
+  # pyproject.toml: library ranges; requirements/release.txt: hash-locked release toolchain
+  # ──────────────────────────────────────────────
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      timezone: "Europe/Amsterdam"
+    commit-message:
+      prefix: "chore(deps):"
+    labels:
+      - "dependencies"
+    # Library ranges are only changed when a new release falls outside them, so
+    # users are never forced onto newer versions than we need.
+    versioning-strategy: increase-if-necessary
+    groups:
+      python-all:
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+
+  # ──────────────────────────────────────────────
+  # pre-commit hooks — weekly, Wednesday
+  # ──────────────────────────────────────────────
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+      timezone: "Europe/Amsterdam"
+    commit-message:
+      prefix: "chore(deps):"
+    labels:
+      - "dependencies"
+    groups:
+      pre-commit-all:
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5

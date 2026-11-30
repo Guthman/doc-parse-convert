@@ -1,37 +1,68 @@
 name: Publish to PyPI
 
+# Uses PyPI Trusted Publishing (OIDC): no API token is stored in this repository.
+# PyPI trusts this exact workflow file + the `pypi` environment, configured at
+# https://pypi.org/manage/project/doc_parse_convert/settings/publishing/
+
 on:
   release:
     types: [published]
-  workflow_dispatch:  # Allows manual triggering
+  workflow_dispatch:  # Re-run a release from master (the `pypi` environment restricts refs)
+
+permissions:
+  contents: read
+
+concurrency:
+  # Never cancel a release in progress; queue instead
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-and-publish:
-    name: Build and publish to PyPI
+  build:
+    name: Build distribution packages
     runs-on: ubuntu-latest
-
     steps:
     - name: Checkout code
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
     - name: Set up Python
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: '3.12'
 
-    - name: Install build dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install build twine
+    # Build tools are hash-locked and the build runs without isolation, so every
+    # package that touches the release artifacts is pinned by hash.
+    - name: Install release toolchain (hash-locked)
+      run: python -m pip install --require-hashes --no-deps -r requirements/release.txt
 
     - name: Build distribution packages
-      run: python -m build
+      run: python -m build --no-isolation
 
-    - name: Check distribution packages
-      run: twine check dist/*
+    - name: Store distribution packages
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: python-package-distributions
+        path: dist/
+        retention-days: 7
 
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/doc_parse_convert/
+    permissions:
+      id-token: write  # OIDC token for Trusted Publishing; only this job gets it
+    steps:
+    - name: Download distribution packages
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: python-package-distributions
+        path: dist/
+
+    # Verifies metadata (twine check) and uploads PEP 740 attestations
     - name: Publish to PyPI
-      env:
-        TWINE_USERNAME: __token__
-        TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
-      run: twine upload dist/*
+      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

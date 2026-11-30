@@ -61,3 +61,7 @@ gitleaks-report.sarif
 
 # Jupyter Notebook
 .ipynb_checkpoints
+
+# Local output of ad-hoc splitting runs
+test_split_output/
+test_hierarchical_output/

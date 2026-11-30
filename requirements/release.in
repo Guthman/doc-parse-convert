@@ -1,0 +1,5 @@
+# Release toolchain, locked with hashes in release.txt and installed with --require-hashes.
+# Regenerate (Python 3.12, matching the release workflow):
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements/release.in
+build
+setuptools>=77

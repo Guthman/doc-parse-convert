@@ -54,6 +54,15 @@ Some features require external tools:
 - **Pandoc**: EPUB to PDF conversion
 - **wkhtmltopdf**: HTML to PDF conversion
 
+## Repository Hygiene
+
+- **Packaging**: `pyproject.toml` only (no `setup.py`/`requirements.txt`). The version is read from `doc_parse_convert/__init__.py:__version__`.
+- **GitHub Actions**: pin every action to a full commit SHA with a version comment (`uses: owner/action@<sha> # vX.Y.Z`); the repository setting "Require actions to be pinned to a full-length commit SHA" rejects tags. Set `persist-credentials: false` on checkout and least-privilege `permissions:` per workflow/job. `zizmor` (the "GitHub Actions Security" check) lints workflows; run `zizmor .` locally before pushing workflow changes.
+- **Required checks** on `master` (ruleset `master-required-checks`): `Python 3.1x (core|all)`, `Build package`, `Scan for secrets`, `GitHub Actions Security`. Keep these job names static; renaming one leaves the ruleset waiting on a check that never reports. Changes reach `master` only through pull requests.
+- **Dependencies**: library ranges live in `pyproject.toml` (never exact pins or hashes). The release toolchain is hash-locked in `requirements/release.txt` (from `release.in`, via pip-compile). Dependabot updates actions, pip and pre-commit hooks weekly with a 7-day cooldown.
+- **Releases** use PyPI Trusted Publishing (OIDC) from `publish-to-pypi.yml` + the `pypi` environment; no PyPI tokens in secrets. See RELEASING.md.
+- **Gitleaks**: the pre-commit hook rev and `GITLEAKS_VERSION` in `gitleaks.yml` must match. Dummy values in tests must use the allowlisted placeholders (e.g. `test-project`).
+
 ## Architecture
 
 ### Core Processing Flow
