@@ -4,7 +4,7 @@ Tests for content extraction functionality.
 
 import pytest
 import os
-import fitz
+import pymupdf
 
 from doc_parse_convert.ai.client import AIClient
 from doc_parse_convert.utils.image import ImageConverter
@@ -24,7 +24,7 @@ def test_extract_structure_from_images(ai_client, pdf_sample_path):
     # Convert some pages of the PDF to images
     doc = None
     try:
-        doc = fitz.open(pdf_sample_path)
+        doc = pymupdf.open(pdf_sample_path)
         # Convert first few pages to images for testing
         max_pages = min(5, doc.page_count)
         images = ImageConverter.convert_to_images(doc, num_pages=max_pages, start_page=0)
@@ -239,7 +239,7 @@ def test_convert_to_images_static_method(pdf_sample_path):
     """Test the static convert_to_images method."""
     doc = None
     try:
-        doc = fitz.open(pdf_sample_path)
+        doc = pymupdf.open(pdf_sample_path)
         # Convert 3 pages to images (returns a generator)
         images_gen = ImageConverter.convert_to_images(doc, num_pages=3, start_page=0)
 

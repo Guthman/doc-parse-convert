@@ -255,7 +255,7 @@ def demo_image_extraction_from_pdf():
     image_extractor = ImageContentExtractor(ai_client, config)
 
     try:
-        import fitz  # PyMuPDF
+        import pymupdf
 
         # Get first page
         page = processor.doc[0]

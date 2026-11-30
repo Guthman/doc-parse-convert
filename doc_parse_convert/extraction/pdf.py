@@ -8,7 +8,7 @@ import json
 from typing import List, Optional, Union, BinaryIO, Dict
 from pathlib import Path
 
-import fitz
+import pymupdf
 
 from doc_parse_convert.config import logger, ProcessingConfig, ExtractionStrategy
 from doc_parse_convert.extraction.base import DocumentProcessor
@@ -59,7 +59,7 @@ class PDFProcessor(DocumentProcessor):
             file_obj = validate_file_input(file_input)
             # Read content and open as stream to support file-like objects
             content = file_obj.read()
-            self.doc = fitz.open(stream=content, filetype="pdf")
+            self.doc = pymupdf.open(stream=content, filetype="pdf")
             self._chapters_cache = None
             logger.info(f"Successfully loaded PDF with {self.doc.page_count} pages")
         except Exception as e:
@@ -167,7 +167,7 @@ class PDFProcessor(DocumentProcessor):
             validate_page_range(start_page, end_page, self.doc.page_count)
 
             # Create chapter document
-            chapter_doc = fitz.open()
+            chapter_doc = pymupdf.open()
             chapter_doc.insert_pdf(self.doc, from_page=start_page, to_page=end_page - 1)
 
             # Save chapter
@@ -537,7 +537,7 @@ class PDFProcessor(DocumentProcessor):
         )
 
         # Create new PDF with pages from section
-        section_doc = fitz.open()
+        section_doc = pymupdf.open()
         section_doc.insert_pdf(
             self.doc,
             from_page=section.start_page,

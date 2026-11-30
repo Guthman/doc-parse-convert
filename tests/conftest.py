@@ -73,14 +73,25 @@ def processing_config(vertex_credentials):
     with open(vertex_credentials, 'r') as f:
         creds_data = json.load(f)
 
-    project_id = creds_data.get('project_id')
+    if creds_data.get('type') == 'service_account':
+        project_id = creds_data.get('project_id')
+        auth_kwargs = {"service_account_file": vertex_credentials}
+    else:
+        # Not a service account key (e.g. gcloud ADC user credentials): fall back to
+        # Application Default Credentials, which carry no 'project_id' field
+        import google.auth
+        _, project_id = google.auth.default()
+        auth_kwargs = {"use_application_default_credentials": True}
+
+    if not project_id:
+        pytest.skip("Could not determine a Google Cloud project ID from the credentials")
 
     # Create and return the config
     config = ProcessingConfig(
         project_id=project_id,
         vertex_ai_location="us-central1",  # Default location, adjust if needed
         gemini_model_name="gemini-2.5-flash",
-        service_account_file=vertex_credentials,
+        **auth_kwargs,
         toc_extraction_strategy=ExtractionStrategy.AI,
         content_extraction_strategy=ExtractionStrategy.AI,
     )

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import List, Dict, Any, Generator
 import warnings
 
-import fitz  # PyMuPDF
+import pymupdf
 from PIL import Image
 
 from doc_parse_convert.config import logger
@@ -56,7 +56,7 @@ class ImageConverter:
             self.close()
 
         try:
-            self.doc = fitz.open(self.file_path)
+            self.doc = pymupdf.open(self.file_path)
             self.current_page = 0
         except Exception as e:
             raise ValueError(f"Failed to open document: {str(e)}")
@@ -131,7 +131,7 @@ class ImageConverter:
         into memory, making it suitable for large documents.
 
         Args:
-            document: Document to convert (e.g., fitz.Document for PDFs)
+            document: Document to convert (e.g., pymupdf.Document for PDFs)
             num_pages: Number of pages to convert
             start_page: Starting page number (0-based index)
             image_quality: DPI for image conversion (default: 300)
@@ -145,13 +145,13 @@ class ImageConverter:
 
         Example:
             ```python
-            with fitz.open('document.pdf') as doc:
+            with pymupdf.open('document.pdf') as doc:
                 for image in ImageConverter.convert_to_images(doc, num_pages=10):
                     # Process one image at a time
                     process_image(image['data'])
             ```
         """
-        if isinstance(document, fitz.Document):
+        if isinstance(document, pymupdf.Document):
             end_page = min(start_page + num_pages, document.page_count)
             adjusted_quality = image_quality
 
@@ -161,7 +161,7 @@ class ImageConverter:
 
                     # Calculate matrix for the specified DPI
                     zoom = adjusted_quality / 72
-                    matrix = fitz.Matrix(zoom, zoom)
+                    matrix = pymupdf.Matrix(zoom, zoom)
 
                     pix = page.get_pixmap(matrix=matrix)
                     img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)

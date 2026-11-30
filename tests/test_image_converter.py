@@ -5,7 +5,7 @@ Tests for the ImageConverter class.
 import io
 import pytest
 from PIL import Image
-import fitz  # PyMuPDF
+import pymupdf
 
 from doc_parse_convert.utils.image import ImageConverter
 
@@ -16,11 +16,11 @@ def temp_pdf_path(tmp_path):
     pdf_path = tmp_path / "test.pdf"
 
     # Create a simple PDF with 3 pages
-    doc = fitz.open()
+    doc = pymupdf.open()
     for i in range(3):
         page = doc.new_page(width=500, height=700)
         # Add some text to the page
-        rect = fitz.Rect(100, 100, 400, 200)
+        rect = pymupdf.Rect(100, 100, 400, 200)
         page.insert_text(rect.tl, f"Test Page {i+1}")
 
     doc.save(pdf_path)

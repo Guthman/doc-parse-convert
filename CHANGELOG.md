@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- Require Pillow `>=13.0.0,<14.0.0` to resolve Dependabot alerts for Pillow `<13.0.0`
+  (decompression-bomb check bypasses, PDF page-tree recursion/resource exhaustion, TIFF/WMF/APNG/MIC memory issues)
+- Require requests `>=2.32.4` (fixes CVE-2024-47081 `.netrc` credential leak)
+
+### Changed (BREAKING)
+
+- Raised minimum supported Python to `>=3.11` (Pillow 13 and PyMuPDF 2 no longer support Python 3.10, which is end-of-life)
+
+### Changed
+
+- Widened dependency ranges to allow current major versions
+  - google-cloud-aiplatform: `>=1.128.0,<3.0.0`
+  - pymupdf: `>=1.25.0,<3.0.0`
+- Declared previously missing runtime dependencies `pydantic>=2.0.0,<3.0.0` and `pathvalidate>=3.0.0,<4.0.0`
+- Switched from the deprecated `fitz` import name to `pymupdf`
+- Updated GitHub Actions to Node 24-based versions (checkout v7, setup-python v7, upload-artifact v7, gitleaks-action v3); publish workflows now build with Python 3.12
+- Test fixtures fall back to Application Default Credentials when `GOOGLE_APPLICATION_CREDENTIALS` is not a service account key
+
 ## [0.7.0] - 2025-12-26
 
 ### Changed (BREAKING)
