@@ -21,4 +21,4 @@ from doc_parse_convert.conversion import (
     convert_html_to_markdown
 )
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"

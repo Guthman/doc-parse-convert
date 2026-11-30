@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Contains breaking changes; release as 0.8.0.
+## [0.8.0] - 2026-11-30
+
+0.7.0 was never published to PyPI. Upgrading from PyPI 0.6.x, also read the 0.7.0 notes below (breaking changes to the image extraction schema).
 
 ### Security
 
