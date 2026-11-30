@@ -11,8 +11,6 @@ import os
 from pathlib import Path
 from typing import Union
 
-from vertexai.generative_models import Part
-
 from doc_parse_convert.ai.client import AIClient
 from doc_parse_convert.config import ProcessingConfig, logger
 from doc_parse_convert.exceptions import AIExtractionError
@@ -109,26 +107,16 @@ class ImageContentExtractor:
         if metadata:
             logger.debug(f"Metadata: {metadata}")
 
-        # Create image part for Gemini
-        image_part = Part.from_data(data=image_bytes, mime_type=detected_mime_type)
-
         # Get prompt and schema
         prompt = get_image_extraction_prompt(metadata)
         response_schema = get_image_extraction_schema()
 
-        # Create parts list
-        parts = [image_part, Part.from_text(prompt)]
-
         try:
-            response = self.ai_client._call_model_with_retry(
-                parts,
-                temperature=0.0,
-                response_mime_type="application/json",
-                response_schema=response_schema
+            response_data = self.ai_client.generate_json(
+                [{"data": image_bytes, "_mime_type": detected_mime_type}],
+                prompt,
+                response_schema,
             )
-
-            # Parse response
-            response_data = json.loads(response.text)
             logger.debug(f"Raw response: {response_data}")
 
             # Convert to Pydantic model

@@ -15,13 +15,28 @@ This repository uses [Gitleaks](https://github.com/gitleaks/gitleaks) to prevent
 
 ## Installation
 
+Requires Python 3.11+.
+
 ```bash
-# Install directly from the repository
+# Core features (PDF/EPUB processing with native extraction) - no Google/AI dependencies
 pip install git+https://github.com/Guthman/doc-parse-convert.git
 
-# For development installation (from local clone)
-pip install -e .
+# With AI-assisted extraction (Gemini via the Gemini API or Vertex AI)
+pip install "doc_parse_convert[ai] @ git+https://github.com/Guthman/doc-parse-convert.git"
+
+# For development installation (from local clone), with all optional features
+pip install -e ".[all]"
 ```
+
+### Optional extras
+
+| Extra | Installs | Needed for |
+|-------|----------|------------|
+| `ai` | google-genai, google-auth, pydantic, tenacity | `ExtractionStrategy.AI`, `AIClient`, `ImageContentExtractor` |
+| `gcs` | google-auth | Uploading to Google Cloud Storage (HTML to Markdown pipeline) |
+| `all` | everything above | |
+
+Using an AI feature without the `ai` extra raises an `ImportError` explaining what to install.
 
 ## System Dependencies
 
@@ -43,12 +58,13 @@ In addition to Python dependencies, this library requires the following external
 
 | Feature | Required System Dependencies |
 |---------|------------------------------|
-| PDF content extraction | None |
+| PDF content extraction (native) | None |
+| PDF content extraction (AI) | None (requires the `ai` extra and Gemini credentials) |
 | EPUB to HTML conversion | None |
 | EPUB to TXT conversion | None |
 | EPUB to PDF conversion | Pandoc |
 | HTML to PDF conversion | wkhtmltopdf |
-| HTML to Markdown conversion | None (but requires GCS bucket and Jina API credentials) |
+| HTML to Markdown conversion | None (requires the `gcs` extra, a GCS bucket and Jina API credentials) |
 
 ## Configuration
 
@@ -67,12 +83,20 @@ The utilities require various configuration values and credentials. These can be
    ```python
    from doc_parse_convert import ProcessingConfig, ExtractionStrategy
 
+   # Vertex AI (Google Cloud project)
    config = ProcessingConfig(
        project_id="your-project-id",
        vertex_ai_location="your-location",
        gemini_model_name="gemini-2.5-flash",
        use_application_default_credentials=True,
        toc_extraction_strategy=ExtractionStrategy.NATIVE,
+       content_extraction_strategy=ExtractionStrategy.AI
+   )
+
+   # Or the Gemini Developer API (API key, no Google Cloud project needed)
+   config = ProcessingConfig(
+       gemini_api_key="your-gemini-api-key",
+       gemini_model_name="gemini-2.5-flash",
        content_extraction_strategy=ExtractionStrategy.AI
    )
    ```
@@ -100,7 +124,7 @@ When set, the library will save:
 - Error details and request information
 - Complete API error diagnostics
 
-This helps troubleshoot issues with the Vertex AI API, particularly "InvalidArgument" errors related to image sizes or content.
+This helps troubleshoot issues with the Gemini API, particularly "INVALID_ARGUMENT" (HTTP 400) errors related to image sizes or content.
 
 ## Usage
 

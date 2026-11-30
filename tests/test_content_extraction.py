@@ -3,45 +3,35 @@ Tests for content extraction functionality.
 """
 
 import pytest
-import os
 import pymupdf
 
-from doc_parse_convert.ai.client import AIClient
 from doc_parse_convert.utils.image import ImageConverter
 from doc_parse_convert.models.document import Chapter
 from doc_parse_convert.config import ExtractionStrategy
 
 
-def test_ai_client_initialization(processing_config):
-    """Test initializing the AI client."""
-    client = AIClient(processing_config)
-    assert client is not None
-    assert client.model is not None
-
-
-def test_extract_structure_from_images(ai_client, pdf_sample_path):
+def test_extract_structure_from_images(ai_client, fake_genai_client, pdf_sample_path):
     """Test extracting structure from document images."""
-    # Convert some pages of the PDF to images
     doc = None
     try:
         doc = pymupdf.open(pdf_sample_path)
-        # Convert first few pages to images for testing
-        max_pages = min(5, doc.page_count)
-        images = ImageConverter.convert_to_images(doc, num_pages=max_pages, start_page=0)
+        images = ImageConverter.convert_to_images(doc, num_pages=5, start_page=0)
 
-        # Extract structure from these images
         chapters = ai_client.extract_structure_from_images(images)
 
-        # Verify the result
-        assert chapters is not None
-        assert isinstance(chapters, list)
+        assert len(fake_genai_client.models.calls) == 1
+        assert chapters
+        for chapter in chapters:
+            assert isinstance(chapter, Chapter)
+            assert chapter.title
+            assert chapter.start_page >= 0
 
-        # If chapters were found, check their structure
-        if chapters:
-            for chapter in chapters:
-                assert isinstance(chapter, Chapter)
-                assert hasattr(chapter, 'title')
-                assert hasattr(chapter, 'start_page')
+        # Ordered by page with each chapter ending where the next one starts
+        start_pages = [c.start_page for c in chapters]
+        assert start_pages == sorted(start_pages)
+        for current, following in zip(chapters, chapters[1:]):
+            assert current.end_page == following.start_page
+        assert chapters[-1].end_page is None
     finally:
         if doc:
             doc.close()
@@ -117,120 +107,60 @@ def test_content_extraction_with_native(pdf_sample_path):
         processor.close()
 
 
-@pytest.mark.skipif(not os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"),
-                    reason="Requires Vertex AI credentials")
-def test_content_extraction_with_ai(pdf_sample_path, processing_config):
+def test_content_extraction_with_ai(pdf_processor, fake_genai_client):
     """Test content extraction with AI strategy."""
-    # Set extraction strategies explicitly to AI
-    processing_config.toc_extraction_strategy = ExtractionStrategy.NATIVE  # Use native for TOC to isolate content extraction
-    processing_config.content_extraction_strategy = ExtractionStrategy.AI
+    chapter = Chapter(title="Test Chapter", start_page=4, end_page=6, level=1)
 
-    # Create processor with this config
-    from doc_parse_convert.utils.factory import ProcessorFactory
-    processor = ProcessorFactory.create_processor(pdf_sample_path, processing_config)
+    chapter_content = pdf_processor.extract_chapter_text(chapter)
 
-    try:
-        # Get the first chapter
-        try:
-            chapters = processor.get_table_of_contents()
-            if not chapters:
-                pytest.skip("No chapters found in the PDF")
+    # One request containing one image per page, followed by the instruction prompt
+    assert len(fake_genai_client.models.calls) == 1
+    contents = fake_genai_client.models.calls[0]["contents"]
+    assert [part.inline_data.mime_type for part in contents[:-1]] == ["image/png", "image/png"]
+    assert contents[-1].text
 
-            # Extract a small chapter (first 3 pages max) to keep test duration reasonable
-            small_chapter = Chapter(
-                title=chapters[0].title,
-                start_page=chapters[0].start_page,
-                end_page=min(chapters[0].start_page + 2, processor.doc.page_count - 1),
-                level=chapters[0].level
-            )
-        except ValueError as e:
-            # Expected for test files without native TOC
-            if "No native TOC found in document" in str(e):
-                # Create a synthetic chapter for testing content extraction
-                small_chapter = Chapter(
-                    title="Test Chapter",
-                    start_page=0,
-                    end_page=2,  # Only extract first two pages for speed
-                    level=1
-                )
-            else:
-                # If it's a different error, re-raise it
-                raise
-
-        try:
-            # Extract content
-            chapter_content = processor.extract_chapter_text(small_chapter)
-
-            # Verify the result
-            assert chapter_content is not None
-            assert chapter_content.title == small_chapter.title
-            assert hasattr(chapter_content, 'pages')
-            assert isinstance(chapter_content.pages, list)
-            assert len(chapter_content.pages) > 0
-
-            # Check that we have pages with content
-            page = chapter_content.pages[0]
-            assert hasattr(page, 'chapter_text')
-            assert isinstance(page.chapter_text, str)
-            assert len(page.chapter_text) > 0
-
-            # Verify AI-specific features (may have text boxes, tables, etc.)
-            assert hasattr(page, 'text_boxes')
-            assert hasattr(page, 'tables')
-            assert hasattr(page, 'figures')
-
-        except Exception as e:
-            pytest.fail(f"AI content extraction failed with error: {str(e)}")
-    finally:
-        processor.close()
-
-
-@pytest.mark.skipif(not os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"),
-                    reason="Requires Vertex AI credentials")
-def test_content_extraction_with_ai_toc(pdf_sample_path, processing_config):
-    """Test content extraction with AI strategy for both TOC and content."""
-    # Set extraction strategies explicitly to AI for both TOC and content
-    processing_config.toc_extraction_strategy = ExtractionStrategy.AI
-    processing_config.content_extraction_strategy = ExtractionStrategy.AI
-
-    # Create processor with this config
-    from doc_parse_convert.utils.factory import ProcessorFactory
-    processor = ProcessorFactory.create_processor(pdf_sample_path, processing_config)
-
-    try:
-        # Get the chapters using AI extraction
-        chapters = processor.get_table_of_contents()
-        if not chapters:
-            pytest.skip("AI extraction failed to find chapters in the PDF")
-
-        # Extract a small chapter (first 3 pages max) to keep test duration reasonable
-        small_chapter = Chapter(
-            title=chapters[0].title,
-            start_page=chapters[0].start_page,
-            end_page=min(chapters[0].start_page + 2, processor.doc.page_count - 1),
-            level=chapters[0].level
-        )
-
-        # Extract content using AI
-        chapter_content = processor.extract_chapter_text(small_chapter)
-
-        # Verify the result
-        assert chapter_content is not None
-        assert chapter_content.title == small_chapter.title
-        assert hasattr(chapter_content, 'pages')
-        assert isinstance(chapter_content.pages, list)
-        assert len(chapter_content.pages) > 0
-
-        # Check that we have pages with content
-        page = chapter_content.pages[0]
-        assert hasattr(page, 'chapter_text')
+    assert chapter_content.title == "Test Chapter"
+    assert chapter_content.start_page == 4
+    assert chapter_content.end_page == 6
+    assert len(chapter_content.pages) > 0
+    for page in chapter_content.pages:
         assert isinstance(page.chapter_text, str)
-        assert len(page.chapter_text) > 0
+        assert page.chapter_text
+        assert isinstance(page.text_boxes, list)
+        assert isinstance(page.tables, list)
+        assert isinstance(page.figures, list)
 
-        # Verify AI-specific features (may have text boxes, tables, etc.)
-        assert hasattr(page, 'text_boxes')
-        assert hasattr(page, 'tables')
-        assert hasattr(page, 'figures')
+
+def test_content_extraction_with_ai_toc(pdf_processor, fake_genai_client):
+    """Test content extraction with AI strategy for both TOC and content."""
+    chapters = pdf_processor.get_table_of_contents()
+    assert chapters
+
+    small_chapter = Chapter(
+        title=chapters[0].title,
+        start_page=chapters[0].start_page,
+        end_page=chapters[0].start_page + 2,
+        level=chapters[0].level
+    )
+    chapter_content = pdf_processor.extract_chapter_text(small_chapter)
+
+    assert chapter_content.title == small_chapter.title
+    assert len(chapter_content.pages) > 0
+    assert chapter_content.pages[0].chapter_text
+
+
+def test_content_extraction_with_ai_requires_model(processing_config, pdf_sample_path, fake_genai_client):
+    """AI extraction fails clearly when no model is configured."""
+    from doc_parse_convert.ai.client import AIClient
+    from doc_parse_convert.utils.factory import ProcessorFactory
+
+    processing_config.gemini_model_name = None
+    ai_client = AIClient(processing_config, client=fake_genai_client)
+    processor = ProcessorFactory.create_processor(pdf_sample_path, processing_config, ai_client=ai_client)
+    try:
+        with pytest.raises(ValueError, match="AI model not initialized"):
+            processor.extract_chapter_text(Chapter(title="Test", start_page=0, end_page=1))
+        assert fake_genai_client.models.calls == []
     finally:
         processor.close()
 

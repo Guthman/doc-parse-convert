@@ -9,7 +9,6 @@ from pathlib import Path
 # Import directly from the modules instead of content_extraction
 from doc_parse_convert.config import ProcessingConfig, ExtractionStrategy
 from doc_parse_convert.utils.factory import ProcessorFactory
-from doc_parse_convert.ai.client import AIClient
 
 
 @pytest.fixture(scope="session")
@@ -38,22 +37,6 @@ def epub_sample_path(test_files_dir):
 
 
 @pytest.fixture(scope="session")
-def vertex_credentials():
-    """Get Vertex AI credentials from environment variables.
-
-    Skips tests if credentials are not available.
-    """
-    creds_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
-    if not creds_path:
-        pytest.skip("GOOGLE_APPLICATION_CREDENTIALS environment variable not set")
-
-    if not os.path.exists(creds_path):
-        pytest.skip(f"Credentials file not found at {creds_path}")
-
-    return creds_path
-
-
-@pytest.fixture(scope="session")
 def jina_api_key():
     """Get Jina API key from environment variables.
 
@@ -65,43 +48,39 @@ def jina_api_key():
     return api_key
 
 
-@pytest.fixture(scope="session")
-def processing_config(vertex_credentials):
-    """Create a processing configuration for the tests."""
-    # Extract project ID and location from credentials file
-    import json
-    with open(vertex_credentials, 'r') as f:
-        creds_data = json.load(f)
-
-    if creds_data.get('type') == 'service_account':
-        project_id = creds_data.get('project_id')
-        auth_kwargs = {"service_account_file": vertex_credentials}
-    else:
-        # Not a service account key (e.g. gcloud ADC user credentials): fall back to
-        # Application Default Credentials, which carry no 'project_id' field
-        import google.auth
-        _, project_id = google.auth.default()
-        auth_kwargs = {"use_application_default_credentials": True}
-
-    if not project_id:
-        pytest.skip("Could not determine a Google Cloud project ID from the credentials")
-
-    # Create and return the config
-    config = ProcessingConfig(
-        project_id=project_id,
-        vertex_ai_location="us-central1",  # Default location, adjust if needed
-        gemini_model_name="gemini-2.5-flash",
-        **auth_kwargs,
+@pytest.fixture
+def processing_config():
+    """Processing configuration with AI strategies for unit tests (no credentials, no retry delays)."""
+    return ProcessingConfig(
+        gemini_model_name="gemini-test-model",
         toc_extraction_strategy=ExtractionStrategy.AI,
         content_extraction_strategy=ExtractionStrategy.AI,
+        retry_attempts=3,
+        retry_min_wait=0,
+        retry_max_wait=0,
+        image_quality=50,  # Low DPI keeps page rendering fast; the fake client ignores the images
     )
-    return config
 
 
-@pytest.fixture(scope="function")
-def pdf_processor(processing_config, pdf_sample_path):
-    """Create a PDF processor with the sample PDF file."""
-    processor = ProcessorFactory.create_processor(pdf_sample_path, processing_config)
+@pytest.fixture
+def fake_genai_client():
+    """Fake google-genai client answering with recorded fixtures (see tests/gemini_fakes.py)."""
+    pytest.importorskip("google.genai", reason="requires the [ai] extra")
+    from gemini_fakes import FakeGenaiClient, route_by_schema
+    return FakeGenaiClient(route_by_schema)
+
+
+@pytest.fixture
+def ai_client(processing_config, fake_genai_client):
+    """AI client backed by the fake genai client."""
+    from doc_parse_convert.ai.client import AIClient
+    return AIClient(processing_config, client=fake_genai_client)
+
+
+@pytest.fixture
+def pdf_processor(processing_config, pdf_sample_path, ai_client):
+    """PDF processor using AI strategies, backed by the fake genai client."""
+    processor = ProcessorFactory.create_processor(pdf_sample_path, processing_config, ai_client=ai_client)
     # Use a try-finally block to ensure the processor is closed
     try:
         yield processor
@@ -109,10 +88,15 @@ def pdf_processor(processing_config, pdf_sample_path):
         processor.close()
 
 
-@pytest.fixture(scope="session")
-def ai_client(processing_config):
-    """Create an AI client for testing."""
-    return AIClient(processing_config)
+@pytest.fixture
+def live_processing_config():
+    """Processing configuration for real API calls; skips when no credentials are available."""
+    pytest.importorskip("google.genai", reason="requires the [ai] extra")
+    from gemini_fakes import live_config
+    config = live_config()
+    if config is None:
+        pytest.skip("Set GEMINI_API_KEY or GOOGLE_APPLICATION_CREDENTIALS to run integration tests")
+    return config
 
 
 @pytest.fixture(scope="function")

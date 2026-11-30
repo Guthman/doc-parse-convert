@@ -10,8 +10,6 @@ from pathlib import Path
 from typing import Callable
 
 import requests
-from google.oauth2 import service_account
-import google.auth.transport.requests
 
 from doc_parse_convert.config import ProcessingConfig, logger
 
@@ -53,6 +51,15 @@ def get_gcs_token(service_account_json: str) -> str:
     Raises:
         ValueError: If the service account JSON is invalid
     """
+    try:
+        from google.oauth2 import service_account
+        import google.auth.transport.requests
+    except ImportError as e:
+        raise ImportError(
+            "GCS uploads require optional dependencies. "
+            'Install them with: pip install "doc_parse_convert[gcs]"'
+        ) from e
+
     try:
         # Parse the service account JSON string
         credentials_info = json.loads(service_account_json)

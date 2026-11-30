@@ -6,6 +6,9 @@ This example covers:
 2. Image content extraction from documents
 3. Document structure analysis
 4. EPUB conversion to various formats
+
+AI features require the optional extra: pip install "doc_parse_convert[ai]"
+and either a Gemini API key (gemini_api_key=...) or Google Cloud Vertex AI credentials.
 """
 
 from pathlib import Path
@@ -16,8 +19,6 @@ from doc_parse_convert import (
     convert_epub_to_html,
     convert_epub_to_txt
 )
-from doc_parse_convert.image_extraction import ImageContentExtractor
-from doc_parse_convert.ai.client import AIClient
 
 
 def demo_pdf_extraction_native():
@@ -63,7 +64,7 @@ def demo_pdf_extraction_native():
 def demo_pdf_extraction_ai():
     """
     Demonstrate how to extract content from a PDF using AI-assisted extraction.
-    This requires Google Vertex AI credentials and incurs API costs.
+    This requires the [ai] extra and Gemini credentials, and incurs API costs.
     """
     print("\n--- AI-Assisted PDF Extraction ---")
 
@@ -160,7 +161,7 @@ def demo_image_extraction_from_file():
     """
     Demonstrate extracting structured content from images using AI.
     This feature can identify tables, charts, diagrams, and other visual content.
-    Requires Google Vertex AI credentials.
+    Requires the [ai] extra and Gemini credentials.
     """
     print("\n--- Image Content Extraction from File ---")
 
@@ -171,7 +172,10 @@ def demo_image_extraction_from_file():
         gemini_model_name="gemini-2.5-flash",
     )
 
-    # Initialize AI client and extractor
+    # Initialize AI client and extractor (requires the [ai] extra)
+    from doc_parse_convert.ai.client import AIClient
+    from doc_parse_convert.image_extraction import ImageContentExtractor
+
     ai_client = AIClient(config)
     extractor = ImageContentExtractor(ai_client, config)
 
@@ -213,6 +217,9 @@ def demo_image_extraction_from_bytes():
         gemini_model_name="gemini-2.5-flash",
     )
 
+    from doc_parse_convert.ai.client import AIClient
+    from doc_parse_convert.image_extraction import ImageContentExtractor
+
     ai_client = AIClient(config)
     extractor = ImageContentExtractor(ai_client, config)
 
@@ -250,7 +257,10 @@ def demo_image_extraction_from_pdf():
     pdf_path = "path/to/your/document.pdf"
     processor = ProcessorFactory.create_processor(pdf_path, config)
 
-    # Initialize image extractor
+    # Initialize image extractor (requires the [ai] extra)
+    from doc_parse_convert.ai.client import AIClient
+    from doc_parse_convert.image_extraction import ImageContentExtractor
+
     ai_client = AIClient(config)
     image_extractor = ImageContentExtractor(ai_client, config)
 
@@ -347,9 +357,9 @@ if __name__ == "__main__":
     print("from doc_parse_convert.image_extraction import ImageContentExtractor")
     print("from doc_parse_convert.ai.client import AIClient")
     print("")
+    print("# pip install \"doc_parse_convert[ai]\"")
     print("config = ProcessingConfig(")
-    print("    project_id='your-project',")
-    print("    vertex_ai_location='us-central1',")
+    print("    gemini_api_key='your-gemini-api-key',  # or project_id=... for Vertex AI")
     print("    gemini_model_name='gemini-2.5-flash'")
     print(")")
     print("ai_client = AIClient(config)")
@@ -370,7 +380,7 @@ if __name__ == "__main__":
     print("\n" + "=" * 70)
     print("\nTo run demos:")
     print("1. Replace placeholder paths with your actual files")
-    print("2. For AI features, set up Google Vertex AI credentials")
+    print("2. For AI features, pip install \"doc_parse_convert[ai]\" and set a Gemini API key or Vertex AI credentials")
     print("3. Uncomment the demo function you want to run")
     print("4. Run: python example.py")
     print("\n" + "=" * 70)

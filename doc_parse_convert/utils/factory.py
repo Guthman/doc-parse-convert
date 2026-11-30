@@ -3,13 +3,14 @@ Factory classes for creating document processors.
 """
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Union, BinaryIO
+from typing import TYPE_CHECKING, Optional, Union, BinaryIO
 
 from doc_parse_convert.config import ProcessingConfig, logger
 from doc_parse_convert.extraction.base import DocumentProcessor
 
 # Avoid circular import
 if TYPE_CHECKING:
+    from doc_parse_convert.ai.client import AIClient
     from doc_parse_convert.extraction.pdf import PDFProcessor
 
 
@@ -19,13 +20,15 @@ class ProcessorFactory:
     @staticmethod
     def create_processor(
         file_input: Union[str, Path, BinaryIO],
-        config: ProcessingConfig
+        config: ProcessingConfig,
+        ai_client: Optional["AIClient"] = None,
     ) -> DocumentProcessor:
         """Create and initialize appropriate processor based on file type.
 
         Args:
             file_input: Path to document file OR file-like object
             config: Processing configuration
+            ai_client: Optional pre-configured AI client to share between processors
 
         Returns:
             Initialized document processor
@@ -49,7 +52,7 @@ class ProcessorFactory:
 
         if ext == '.pdf':
             from doc_parse_convert.extraction.pdf import PDFProcessor
-            processor = PDFProcessor(config)
+            processor = PDFProcessor(config, ai_client=ai_client)
         else:
             error_msg = f"Unsupported file format: {ext}"
             logger.error(error_msg)

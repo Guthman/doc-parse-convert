@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  push:
+    branches: [ master, main, develop ]
+  pull_request:
+    branches: [ master, main, develop ]
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    # Unit tests only: integration tests (real API calls) are deselected by pytest.ini
+    name: Python ${{ matrix.python-version }} (${{ matrix.install }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+        # core: no optional dependencies, verifies AI/GCS stay optional
+        install: ['core', 'all']
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Install package
+      run: |
+        python -m pip install --upgrade pip
+        if [ "${{ matrix.install }}" = "core" ]; then
+          pip install -e . pytest
+        else
+          pip install -e ".[all]" pytest
+        fi
+
+    - name: Run tests
+      run: pytest -o log_cli=false

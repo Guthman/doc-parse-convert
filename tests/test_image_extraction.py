@@ -10,6 +10,8 @@ import pytest
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
 
+pytest.importorskip("google.genai", reason="requires the [ai] extra")
+
 from doc_parse_convert.image_extraction import (
     ImageContentExtractor,
     ExtractedImageData,
@@ -19,6 +21,8 @@ from doc_parse_convert.image_extraction.schemas import get_image_extraction_sche
 from doc_parse_convert.image_extraction.extractor import SUPPORTED_IMAGE_TYPES
 from doc_parse_convert.config import ProcessingConfig
 from doc_parse_convert.ai.client import AIClient
+from doc_parse_convert.exceptions import AIExtractionError
+from gemini_fakes import FakeGenaiClient, load_response, text_response, live_config
 
 
 # --- Fixtures ---
@@ -242,52 +246,80 @@ class TestImageContentExtractor:
         assert result.chart_data is None
 
 
-# --- Integration Tests (require API credentials) ---
+# --- Extraction through AIClient with a fake genai client ---
 
 @pytest.fixture
-def image_extractor(processing_config):
-    """Create an ImageContentExtractor with real AI client."""
-    ai_client = AIClient(processing_config)
-    return ImageContentExtractor(ai_client, processing_config)
+def fake_backed_extractor(processing_config):
+    """Create an ImageContentExtractor whose AIClient returns the recorded table response."""
+    fake = FakeGenaiClient([load_response("image_table_response")])
+    extractor = ImageContentExtractor(AIClient(processing_config, client=fake), processing_config)
+    return extractor, fake
 
 
-class TestImageExtractionIntegration:
-    """Integration tests that make real API calls.
+class TestImageExtractionWithFakeClient:
+    """Exercise the full request/response path without network access."""
 
-    These tests require GOOGLE_APPLICATION_CREDENTIALS to be set.
-    They will incur API costs.
-    """
+    def test_extract_table_from_file(self, fake_backed_extractor, table_image_path):
+        extractor, fake = fake_backed_extractor
+        result = extractor.extract(table_image_path)
 
-    def test_extract_table_from_file(self, image_extractor, table_image_path):
-        """Test extracting a table from the test image file."""
-        result = image_extractor.extract(table_image_path)
+        assert result.markdown_table
+        assert "|" in result.markdown_table
 
-        # Verify table content was extracted
-        assert result.markdown_table is not None
-        assert len(result.markdown_table) > 0
+        # The request carries the image followed by the prompt, with the image schema
+        call = fake.models.calls[0]
+        image_part, prompt_part = call["contents"]
+        assert image_part.inline_data.mime_type == "image/png"
+        assert image_part.inline_data.data == table_image_path.read_bytes()
+        assert prompt_part.text
+        assert call["config"].response_schema == get_image_extraction_schema()
+        assert call["config"].response_mime_type == "application/json"
 
-        # Check for expected table content (case-insensitive)
-        markdown = result.markdown_table.lower()
-        assert "calcium" in markdown or "carbonate" in markdown or "|" in markdown
+    def test_extract_from_base64(self, fake_backed_extractor, table_image_path):
+        extractor, fake = fake_backed_extractor
+        image_bytes = table_image_path.read_bytes()
 
-    def test_extract_table_from_bytes(self, image_extractor, table_image_path):
-        """Test extracting from raw bytes."""
-        with open(table_image_path, "rb") as f:
-            image_bytes = f.read()
+        result = extractor.extract(base64.b64encode(image_bytes).decode(), mime_type="image/png")
 
-        result = image_extractor.extract(image_bytes, mime_type="image/png")
+        assert result.markdown_table
+        assert fake.models.calls[0]["contents"][0].inline_data.data == image_bytes
 
-        # Should extract table data
-        assert result.markdown_table is not None or result.chart_data is not None
+    def test_metadata_is_included_in_prompt(self, fake_backed_extractor, table_image_path):
+        extractor, fake = fake_backed_extractor
+        extractor.extract(table_image_path, metadata={"document_title": "Soil Fertility Handbook"})
 
-    def test_extract_table_from_base64(self, image_extractor, table_image_path):
-        """Test extracting from base64-encoded data."""
-        with open(table_image_path, "rb") as f:
-            image_bytes = f.read()
+        assert "Soil Fertility Handbook" in fake.models.calls[0]["contents"][-1].text
 
-        base64_data = base64.b64encode(image_bytes).decode()
+    def test_chart_response(self, processing_config, table_image_path):
+        fake = FakeGenaiClient([text_response({"chart_data": [{"label": "2024", "value": 12.5}]})])
+        extractor = ImageContentExtractor(AIClient(processing_config, client=fake), processing_config)
 
-        result = image_extractor.extract(base64_data, mime_type="image/png")
+        result = extractor.extract(table_image_path)
 
-        # Should extract table data
-        assert result.markdown_table is not None or result.chart_data is not None
+        assert result.markdown_table is None
+        assert result.chart_data == [DataPoint(label="2024", value=12.5)]
+
+    def test_invalid_json_raises_extraction_error(self, processing_config, table_image_path):
+        fake = FakeGenaiClient([text_response("not json")])
+        extractor = ImageContentExtractor(AIClient(processing_config, client=fake), processing_config)
+
+        with pytest.raises(AIExtractionError, match="Invalid JSON"):
+            extractor.extract(table_image_path)
+
+
+# --- Integration Tests (real API calls) ---
+
+@pytest.mark.integration
+@pytest.mark.parametrize("backend", ["gemini-api", "vertex-ai"])
+def test_extract_table_with_real_api(backend, table_image_path):
+    """Extract the test table with the real API on each backend."""
+    config = live_config(backend=backend)
+    if config is None:
+        pytest.skip(f"No credentials for {backend}")
+
+    extractor = ImageContentExtractor(AIClient(config), config)
+    result = extractor.extract(table_image_path)
+
+    assert result.markdown_table
+    markdown = result.markdown_table.lower()
+    assert "calcium" in markdown or "carbonate" in markdown
