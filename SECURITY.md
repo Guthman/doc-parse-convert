@@ -142,7 +142,7 @@ If you encounter false positives:
 
 ### Reporting Security Issues
 
-If you discover a security vulnerability, please email the maintainer instead of using the issue tracker.
+If you discover a security vulnerability, please report it privately via [GitHub private vulnerability reporting](https://github.com/Guthman/doc-parse-convert/security/advisories/new) instead of using the issue tracker.
 
 ## Supported Versions
 

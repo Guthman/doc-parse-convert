@@ -4,105 +4,78 @@ This document describes how to release a new version of `doc_parse_convert` to P
 
 ## Automated Publishing Setup
 
-The project uses GitHub Actions to automatically publish to PyPI when a new release is created.
+Publishing a GitHub release triggers `.github/workflows/publish-to-pypi.yml`, which builds the
+package with a hash-locked toolchain and uploads it using
+[PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OpenID Connect).
+No PyPI API token is stored in the repository, and each upload carries PEP 740 attestations.
 
 ### One-Time Setup
 
-1. **Create PyPI API Token**
-   - Go to https://pypi.org/manage/account/token/
-   - Click "Add API token"
-   - Name: `doc_parse_convert-github-actions`
-   - Scope: "Entire account" (or specific to this project once first published)
-   - Copy the token (starts with `pypi-`)
+1. **PyPI trusted publisher** at https://pypi.org/manage/project/doc_parse_convert/settings/publishing/
+   - Owner: `Guthman`, Repository: `doc-parse-convert`
+   - Workflow: `publish-to-pypi.yml`, Environment: `pypi`
 
-2. **Add Token to GitHub Secrets**
-   - Go to your GitHub repository settings
-   - Navigate to: Settings → Secrets and variables → Actions
-   - Click "New repository secret"
-   - Name: `PYPI_API_TOKEN`
-   - Value: Paste the PyPI token
-   - Click "Add secret"
+2. **TestPyPI trusted publisher** (pending publisher, since the project is not on TestPyPI yet)
+   at https://test.pypi.org/manage/account/publishing/
+   - Project name: `doc_parse_convert`, Owner: `Guthman`, Repository: `doc-parse-convert`
+   - Workflow: `publish-to-test-pypi.yml`, Environment: `testpypi`
 
-3. **[Optional] Setup TestPyPI for Testing**
-   - Create account at https://test.pypi.org/account/register/
-   - Create API token at https://test.pypi.org/manage/account/token/
-   - Add to GitHub Secrets as `TEST_PYPI_API_TOKEN`
+3. **GitHub environments** `pypi` (deployable from `v*` tags and `master`) and `testpypi`
+   (deployable from `master` and `develop`), under Settings → Environments.
 
 ## Release Workflow
+
+`master` is protected: changes, including version bumps, go through a pull request.
 
 ### 1. Prepare the Release
 
 ```bash
-# Ensure you're on the master branch and up to date
 git checkout master
 git pull origin master
+git checkout -b release/v0.8.0
 
 # Run tests to ensure everything works
 pytest
-
-# Update version in setup.py
-# Edit: version="0.5.5"  # Example: increment version
 ```
 
-### 2. Update Changelog (Recommended)
+Bump `__version__` in `doc_parse_convert/__init__.py` (the package version is read from it).
 
-Create/update `CHANGELOG.md` with:
+### 2. Update Changelog
+
+Move the `[Unreleased]` entries in `CHANGELOG.md` under a new version heading:
 ```markdown
-## [0.5.5] - 2025-XX-XX
-### Added
-- New feature X
-
-### Fixed
-- Bug fix Y
-
-### Changed
-- Improvement Z
+## [0.8.0] - 2026-XX-XX
 ```
 
-### 3. Commit Version Changes
+### 3. Merge the Version Bump
 
 ```bash
-git add setup.py CHANGELOG.md
-git commit -m "chore: bump version to 0.5.5"
-git push origin master
+git add doc_parse_convert/__init__.py CHANGELOG.md
+git commit -m "chore: release 0.8.0"
+git push -u origin release/v0.8.0
+gh pr create --fill
+# Merge once the required checks pass
 ```
 
-### 4. Create Git Tag
+### 4. Create the GitHub Release
+
+Creating the release also creates the tag:
 
 ```bash
-# Create annotated tag
-git tag -a v0.5.5 -m "Release version 0.5.5"
-
-# Push tag to GitHub
-git push origin v0.5.5
+git checkout master && git pull
+gh release create v0.8.0 --target master \
+  --title "Release 0.8.0" \
+  --notes "See CHANGELOG.md"
 ```
 
-### 5. Create GitHub Release
+Or via the web interface: Releases → Draft a new release → new tag `v0.8.0` on `master` → Publish.
 
-**Option A: Via GitHub Web Interface**
-1. Go to your repository on GitHub
-2. Click "Releases" → "Draft a new release"
-3. Choose tag: `v0.5.5`
-4. Release title: `v0.5.5` or `Release 0.5.5`
-5. Description: Copy relevant section from CHANGELOG.md
-6. Click "Publish release"
+### 5. Automatic Publishing
 
-**Option B: Via GitHub CLI**
-```bash
-gh release create v0.5.5 \
-  --title "Release 0.5.5" \
-  --notes "Release notes here"
-```
+Once the release is published, the "Publish to PyPI" workflow builds the distributions and
+uploads them. Check progress in the Actions tab.
 
-### 6. Automatic Publishing
-
-Once the release is published:
-- GitHub Actions automatically triggers
-- Builds source and wheel distributions
-- Uploads to PyPI
-- Check progress: Actions tab on GitHub
-
-### 7. Verify Publication
+### 6. Verify Publication
 
 ```bash
 # Wait a few minutes, then verify
@@ -114,16 +87,14 @@ python -c "import doc_parse_convert; print(doc_parse_convert.__version__)"
 
 ## Testing Releases (TestPyPI)
 
-Before publishing to PyPI, test on TestPyPI:
+Before publishing to PyPI, dry-run the release on TestPyPI:
 
 ```bash
-# Manually trigger TestPyPI workflow
-# Go to: Actions → Publish to TestPyPI → Run workflow
-
-# Or push to develop branch (if configured)
-git checkout -b develop
-git push origin develop
+# Run the TestPyPI workflow from master (or push to a develop branch)
+gh workflow run publish-to-test-pypi.yml --ref master
 ```
+
+A version can only be uploaded once; re-running an unchanged version is skipped, not an error.
 
 Install from TestPyPI:
 ```bash
@@ -134,20 +105,19 @@ pip install --index-url https://test.pypi.org/simple/ \
 
 Note: `--extra-index-url` is needed because dependencies come from PyPI.
 
-## Manual Publishing (Fallback)
+## Release Toolchain
 
-If GitHub Actions fails:
+The build tools are locked with hashes in `requirements/release.txt` and installed with
+`--require-hashes`; the build runs with `--no-isolation`, so every package that touches the
+release artifacts is pinned. Dependabot keeps the lock up to date. To regenerate it manually
+(Python 3.12):
 
 ```bash
-# Install tools
-pip install build twine
-
-# Build
-python -m build
-
-# Upload
-twine upload dist/*
+pip install pip-tools
+pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements/release.in
 ```
+
+The "Build package" CI job runs the same build on every pull request.
 
 ## Versioning Guidelines
 
@@ -163,33 +133,30 @@ Examples:
 
 ## Troubleshooting
 
-**GitHub Action fails with "403 Forbidden"**
-- Check that `PYPI_API_TOKEN` secret is set correctly
-- Verify token hasn't expired
-- Ensure token has correct permissions
+**Publish fails with "invalid-publisher" / 403**
+- The trusted publisher on PyPI must match exactly: owner, repository, workflow file name and
+  environment name (`pypi`)
+- Renaming the workflow file or environment requires updating the PyPI publisher
+
+**Deployment to `pypi` is rejected**
+- The environment only allows `v*` tags and `master`; publish from a release tag
 
 **Package already exists**
 - You cannot re-upload the same version
 - Increment version number and try again
 
-**Tests fail during build**
-- GitHub Actions doesn't run tests by default (add if needed)
-- Always run `pytest` locally before releasing
-
 **Import error after installation**
-- Check package structure with `python -m build`
-- Verify `find_packages()` includes all modules
-- Test in clean virtual environment first
+- The "Build package" CI job smoke-tests the wheel; check its log
+- Test in a clean virtual environment: `python -m build && pip install dist/*.whl`
 
 ## Pre-Release Checklist
 
-- [ ] All tests pass locally (`pytest`)
-- [ ] Version bumped in `setup.py`
-- [ ] CHANGELOG.md updated (if exists)
-- [ ] Changes committed and pushed
-- [ ] Git tag created and pushed
-- [ ] GitHub release created
-- [ ] GitHub Action completed successfully
+- [ ] All tests pass (`pytest`; optionally `pytest -m integration`)
+- [ ] `__version__` bumped in `doc_parse_convert/__init__.py`
+- [ ] CHANGELOG.md updated
+- [ ] Version bump merged to `master` via pull request
+- [ ] GitHub release created (tag `vX.Y.Z` on `master`)
+- [ ] "Publish to PyPI" workflow completed successfully
 - [ ] Package installable: `pip install doc_parse_convert`
 - [ ] Version correct: Check on https://pypi.org/project/doc_parse_convert/
 

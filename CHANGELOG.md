@@ -47,6 +47,10 @@ Contains breaking changes; release as 0.8.0.
 
 ### Changed
 
+- Packaging moved from `setup.py` to `pyproject.toml` (SPDX license metadata, project URLs); `requirements.txt` removed in favour of the `[ai]`, `[gcs]` and `[all]` extras
+- Releases are published with PyPI Trusted Publishing (OIDC) and PEP 740 attestations instead of a stored API token; the release build uses a hash-locked toolchain (`requirements/release.txt`)
+- Supply-chain hygiene: GitHub Actions pinned to commit SHAs (enforced by repository setting), least-privilege workflow permissions, zizmor workflow linting, Dependabot version updates for actions, pip and pre-commit hooks, a protected `master` branch with required checks, and a weekly scheduled test run
+- The Gitleaks pre-commit hook now builds the pinned Gitleaks version and scans staged changes, matching the version used in CI
 - Allow pymupdf 2.x (`>=1.25.0,<3.0.0`) and switch from the deprecated `fitz` import name to `pymupdf`
 - Declared previously missing runtime dependency `pathvalidate`
 - Updated GitHub Actions to Node 24-based versions (checkout v7, setup-python v7, upload-artifact v7, gitleaks-action v3); publish workflows now build with Python 3.12

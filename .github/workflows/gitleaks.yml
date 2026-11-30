@@ -7,26 +7,34 @@ on:
     branches: [ master, main, develop ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: read  # list the commits of a PR to scan
+
+concurrency:
+  # Cancel superseded runs of the same branch/PR
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   gitleaks:
     runs-on: ubuntu-latest
+    # Required status check in the master ruleset: keep this name stable.
     name: Scan for secrets
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # Fetch all history for all branches and tags
+          persist-credentials: false
 
       - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v3
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }} # Optional for Gitleaks Pro
-
-      - name: Upload Gitleaks report
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: gitleaks-report
-          path: gitleaks-report.json
-          retention-days: 7
+          # Keep in sync with the gitleaks rev in .pre-commit-config.yaml, so local and CI
+          # scans agree. The action otherwise uses its own bundled default version.
+          GITLEAKS_VERSION: 8.30.1
+          # Commenting on PRs needs a write token; findings are in the job summary and
+          # the uploaded SARIF artifact instead.
+          GITLEAKS_ENABLE_COMMENTS: false
