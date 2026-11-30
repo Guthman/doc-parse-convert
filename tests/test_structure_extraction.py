@@ -4,7 +4,6 @@ Tests for document structure extraction functionality.
 
 import pytest
 import json
-import os
 import xml.etree.ElementTree as ET
 
 from doc_parse_convert.extraction.structure import DocumentStructureExtractor
@@ -153,83 +152,54 @@ def test_native_structure_extraction(pdf_sample_path):
         processor.close()
 
 
-@pytest.mark.skipif(not os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"),
-                    reason="Requires Vertex AI credentials")
-def test_ai_structure_extraction(pdf_sample_path, processing_config):
-    """Test structure extraction using AI strategy only."""
-    # Set extraction strategy explicitly to AI
-    processing_config.toc_extraction_strategy = ExtractionStrategy.AI
+def test_ai_structure_extraction(pdf_processor):
+    """AI structure extraction builds a nested DocumentSection hierarchy that can be exported."""
+    pdf_processor.config.image_batch_size = 50  # Whole document in one (fake) request
+    structure_extractor = DocumentStructureExtractor(pdf_processor)
+    structure = structure_extractor.extract_structure()
+    last_page = pdf_processor.doc.page_count - 1
 
-    # Create processor with this config
-    processor = ProcessorFactory.create_processor(pdf_sample_path, processing_config)
+    assert structure.start_page == 0
+    assert structure.end_page == last_page
+    assert len(structure.children) > 0
 
+    def check(section, parent):
+        assert isinstance(section, DocumentSection)
+        assert section.level > parent.level
+        assert parent.start_page <= section.start_page <= section.end_page <= last_page
+        for child in section.children:
+            check(child, section)
+
+    for top_level in structure.children:
+        assert top_level.level == 1
+        check(top_level, structure)
+
+    # Level-2 entries in the recorded TOC are nested under their chapters
+    assert any(section.children for section in structure.children)
+
+    # Consecutive top-level sections do not overlap
+    for current, following in zip(structure.children, structure.children[1:]):
+        assert current.end_page <= following.start_page
+
+    parsed = json.loads(structure_extractor.export_structure(output_format="json"))
+    assert parsed["children"]
+    assert ET.fromstring(structure_extractor.export_structure(output_format="xml")).tag == "document"
+
+
+@pytest.mark.integration
+def test_ai_structure_extraction_with_real_api(pdf_sample_path, live_processing_config):
+    """AI structure extraction against the real Gemini API (first pages only)."""
+    processor = ProcessorFactory.create_processor(pdf_sample_path, live_processing_config)
     try:
-        # Create the extractor
+        # Limit the document to its first pages to keep the request small
+        processor.doc.select(range(5))
         structure_extractor = DocumentStructureExtractor(processor)
+        structure = structure_extractor.extract_structure()
 
-        # Extract structure
-        try:
-            # Enable debug mode for the test
-            original_debug_dir = os.environ.get("AI_DEBUG_DIR")
-            temp_debug_dir = os.path.join(os.path.dirname(pdf_sample_path), "ai_debug_test")
-            os.environ["AI_DEBUG_DIR"] = temp_debug_dir
-            os.makedirs(temp_debug_dir, exist_ok=True)
-
-            # Attempt extraction with more informative error handling
-            structure = None
-            try:
-                structure = structure_extractor.extract_structure()
-            except Exception as e:
-                error_msg = f"AI extraction failed with error: {e.__class__.__name__}: {str(e)}"
-                if "InvalidArgument" in e.__class__.__name__:
-                    error_msg += "\nPossible causes:"
-                    error_msg += "\n- Image size too large or API limits reached"
-                    error_msg += "\n- Too many images in single request"
-                    error_msg += "\n- Response schema too complex for API"
-                    error_msg += "\nSuggested fixes:"
-                    error_msg += "\n- Reduce number of pages processed (max_images parameter)"
-                    error_msg += "\n- Simplify schema further (fewer properties, shorter names)"
-                    error_msg += "\n- Make fewer properties required in the schema"
-                    error_msg += "\n- Remove nested structures like 'children' arrays"
-                    error_msg += "\n- Use a flattened schema with hierarchy reconstruction"
-                    error_msg += f"\nCheck debug directory: {temp_debug_dir}"
-                pytest.fail(error_msg)
-
-            # Restore original debug directory
-            if original_debug_dir:
-                os.environ["AI_DEBUG_DIR"] = original_debug_dir
-            else:
-                os.environ.pop("AI_DEBUG_DIR", None)
-
-            # Basic structure validation
-            assert structure is not None, "Structure should not be None"
-            assert structure.title is not None, "Document title should not be None"
-            assert structure.start_page == 0, "Document should start at page 0"
-            assert structure.end_page == processor.doc.page_count - 1, "Document should end at last page"
-
-            # Check that at least some sections were extracted
-            assert len(structure.children) > 0, "Document should have at least one section"
-
-            # Validate structure format (not exact content)
-            first_section = structure.children[0]
-            assert first_section.title is not None, "Section title should not be None"
-            assert first_section.start_page >= 0, "Section start page should be valid"
-            assert first_section.end_page is not None, "Section end page should not be None"
-            assert first_section.level > 0, "Section level should be greater than 0"
-
-            # Verify JSON export works with AI-extracted structure
-            json_structure = structure_extractor.export_structure(output_format="json")
-            assert json_structure is not None, "JSON export should not be None"
-            parsed = json.loads(json_structure)
-            assert isinstance(parsed, dict), "Parsed JSON should be a dictionary"
-
-        except Exception as e:
-            error_class = e.__class__.__name__
-            # Clean up test debug directory
-            import shutil
-            if os.path.exists(temp_debug_dir):
-                shutil.rmtree(temp_debug_dir)
-
-            pytest.fail(f"AI extraction test failed: {error_class}: {str(e)}")
+        assert len(structure.children) > 0
+        for section in structure.children:
+            assert section.title
+            assert 0 <= section.start_page <= section.end_page < processor.doc.page_count
+        json.loads(structure_extractor.export_structure(output_format="json"))
     finally:
         processor.close()

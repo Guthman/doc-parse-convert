@@ -5,28 +5,30 @@ PDF-specific document processing.
 import os
 import re
 import json
-from typing import List, Optional, Union, BinaryIO, Dict
+from typing import TYPE_CHECKING, List, Optional, Union, BinaryIO, Dict
 from pathlib import Path
 
-import fitz
+import pymupdf
 
 from doc_parse_convert.config import logger, ProcessingConfig, ExtractionStrategy
 from doc_parse_convert.extraction.base import DocumentProcessor
 from doc_parse_convert.models.document import Chapter
 from doc_parse_convert.models.content import ChapterContent, PageContent, TextBox, Table, Figure
 from doc_parse_convert.utils.image import ImageConverter
-from doc_parse_convert.ai.client import AIClient
 from doc_parse_convert.utils.io_helpers import validate_file_input
 from doc_parse_convert.utils.validators import validate_page_range
 from pathvalidate import sanitize_filename
+
+if TYPE_CHECKING:
+    from doc_parse_convert.ai.client import AIClient
 
 
 class PDFProcessor(DocumentProcessor):
     """PDF-specific implementation of DocumentProcessor."""
 
-    def __init__(self, config: ProcessingConfig):
+    def __init__(self, config: ProcessingConfig, ai_client: Optional["AIClient"] = None):
         logger.info("Initializing PDFProcessor")
-        super().__init__(config)
+        super().__init__(config, ai_client=ai_client)
         self.doc = None
         self.file_path = None
         self._chapters_cache = None
@@ -59,7 +61,7 @@ class PDFProcessor(DocumentProcessor):
             file_obj = validate_file_input(file_input)
             # Read content and open as stream to support file-like objects
             content = file_obj.read()
-            self.doc = fitz.open(stream=content, filetype="pdf")
+            self.doc = pymupdf.open(stream=content, filetype="pdf")
             self._chapters_cache = None
             logger.info(f"Successfully loaded PDF with {self.doc.page_count} pages")
         except Exception as e:
@@ -130,7 +132,8 @@ class PDFProcessor(DocumentProcessor):
             images = ImageConverter.convert_to_images(
                 self.doc,
                 num_pages=self.config.max_pages_for_preview,
-                start_page=0
+                start_page=0,
+                image_quality=self.config.image_quality
             )
             chapters = self.ai_client.extract_structure_from_images(images)
 
@@ -167,7 +170,7 @@ class PDFProcessor(DocumentProcessor):
             validate_page_range(start_page, end_page, self.doc.page_count)
 
             # Create chapter document
-            chapter_doc = fitz.open()
+            chapter_doc = pymupdf.open()
             chapter_doc.insert_pdf(self.doc, from_page=start_page, to_page=end_page - 1)
 
             # Save chapter
@@ -218,7 +221,8 @@ class PDFProcessor(DocumentProcessor):
             images = ImageConverter.convert_to_images(
                 self.doc,
                 num_pages=(chapter.end_page or self.doc.page_count) - chapter.start_page,
-                start_page=chapter.start_page
+                start_page=chapter.start_page,
+                image_quality=self.config.image_quality
             )
             logger.debug(f"Created image generator for chapter pages")
 
@@ -227,48 +231,16 @@ class PDFProcessor(DocumentProcessor):
                 logger.error("AI model not initialized")
                 raise ValueError("AI model not initialized")
 
-            # Import required modules
             from doc_parse_convert.ai.prompts import get_content_extraction_prompt
             from doc_parse_convert.ai.schemas import get_content_extraction_schema
-            from vertexai.generative_models import Part, GenerationConfig
 
-            # Get schema and prompt
-            response_schema = get_content_extraction_schema()
-
-            # Create Part objects from image data
-            parts = []
-            for i, img in enumerate(images):
-                try:
-                    logger.debug(f"Processing image {i + 1}/{len(images)}")
-                    parts.append(Part.from_data(data=img["data"], mime_type=img["_mime_type"]))
-                except Exception as e:
-                    logger.warning(f"Failed to process image {i + 1}: {str(e)}")
-                    continue
-
-            if not parts:
-                logger.error("No valid images to process")
-                raise ValueError("No valid images to process")
-
-            logger.debug("Adding instruction text to parts")
-            parts.append(Part.from_text(get_content_extraction_prompt()))
-
-            generation_config = GenerationConfig(
-                temperature=0.0  # Explicitly set temperature
-            )
-
-            response = None
             try:
                 logger.debug("Calling AI model with retry")
-                response = self.ai_client._call_model_with_retry(
-                    parts,
-                    generation_config,
-                    response_mime_type="application/json",
-                    response_schema=response_schema
+                pages_data = self.ai_client.generate_json(
+                    images,
+                    get_content_extraction_prompt(),
+                    get_content_extraction_schema(),
                 )
-
-                logger.debug("Parsing JSON response")
-                response_text = response.text
-                pages_data = json.loads(response_text)
 
                 pages = []
                 for i, page_data in enumerate(pages_data):
@@ -309,8 +281,6 @@ class PDFProcessor(DocumentProcessor):
 
             except Exception as e:
                 logger.error(f"Error in AI text extraction: {str(e)}")
-                if response:
-                    logger.error(f"API response: {response}")
                 raise
 
         else:
@@ -537,7 +507,7 @@ class PDFProcessor(DocumentProcessor):
         )
 
         # Create new PDF with pages from section
-        section_doc = fitz.open()
+        section_doc = pymupdf.open()
         section_doc.insert_pdf(
             self.doc,
             from_page=section.start_page,

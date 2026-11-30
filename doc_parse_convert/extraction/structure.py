@@ -106,12 +106,47 @@ class DocumentStructureExtractor:
         # Use the AI client to extract structure from the image generator
         try:
             chapters = self.ai_client.extract_structure_from_images(images)
-            root.children = chapters
+            self._build_hierarchy_from_chapters(root, chapters)
             logger.info(f"Successfully extracted document structure with {len(root.children)} top-level sections")
             return root
         except AIExtractionError as e:
             logger.error(f"Error in AI structure extraction: {str(e)}")
             raise
+
+    def _build_hierarchy_from_chapters(self, root: DocumentSection, chapters) -> None:
+        """
+        Build a nested section hierarchy under root from a flat, page-ordered list of chapters.
+
+        Args:
+            root: Root document section to populate
+            chapters: Chapters with 0-based start pages and hierarchy levels (1 = top level)
+        """
+        last_page = self.doc.page_count - 1
+        sections = []
+        stack = [root]
+
+        for chapter in chapters:
+            level = max(chapter.level, 1)
+            section = DocumentSection(
+                title=chapter.title,
+                start_page=min(max(chapter.start_page, 0), last_page),
+                level=level
+            )
+
+            # Attach to the closest preceding section with a lower level
+            while stack[-1] is not root and stack[-1].level >= level:
+                stack.pop()
+            stack[-1].add_child(section)
+            stack.append(section)
+            sections.append(section)
+
+        # A section ends on the page before the next section at the same or a higher level
+        for i, section in enumerate(sections):
+            section.end_page = last_page
+            for next_section in sections[i + 1:]:
+                if next_section.level <= section.level:
+                    section.end_page = max(section.start_page, next_section.start_page - 1)
+                    break
 
     def _extract_structure_with_native_enhancement(self, root: DocumentSection) -> DocumentSection:
         """

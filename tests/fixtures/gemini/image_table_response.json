@@ -1,0 +1,35 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "{\"markdown_table\": \"| CALCIUM CARBONATE EQUIVALENCY (lb./TON) | % ACIDIC NITROGEN = (AMMONIUM + UREA)/TOTAL N | EXAMPLES OF BLENDED FERTILIZERS | ALKALINITY CONCENTRATION (ppm CaCO₃) THAT PROVIDES A STABLE SUBSTRATE pH |\"\n,\"chart_data\": []}"
+          }
+        ],
+        "role": "model"
+      },
+      "finish_reason": "STOP",
+      "index": 0
+    }
+  ],
+  "model_version": "gemini-2.5-flash",
+  "response_id": "vD0Na7SjJ9uH28oP46WK-QE",
+  "usage_metadata": {
+    "candidates_token_count": 80,
+    "prompt_token_count": 469,
+    "prompt_tokens_details": [
+      {
+        "modality": "TEXT",
+        "token_count": 211
+      },
+      {
+        "modality": "IMAGE",
+        "token_count": 258
+      }
+    ],
+    "thoughts_token_count": 384,
+    "total_token_count": 933
+  },
+  "automatic_function_calling_history": []
+}

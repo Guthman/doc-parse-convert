@@ -16,30 +16,44 @@ The test suite is organized as follows:
 
 ## Running Tests
 
-To run the tests:
-
 ```bash
-# Run all tests
+# Unit tests (default): no network access, no credentials, no API costs
 pytest
 
-# Run specific test file
+# Integration tests: real (billed) Gemini API calls
+pytest -m integration
+
+# Specific test file
 pytest tests/test_image_converter.py
-
-# Run tests with verbose output
-pytest -v
-
-# Run tests and see output even for passing tests
-pytest -v --no-header --no-summary
 ```
+
+AI tests are skipped automatically when the `[ai]` extra is not installed, so the
+default suite also works on a core-only install (`pip install -e .`).
+`test_optional_dependencies.py` checks that the core library works with all optional
+dependencies blocked.
+
+## How AI Calls Are Tested
+
+- **Unit tests** inject a fake `google.genai` client (`gemini_fakes.py`) into `AIClient`.
+  It returns real `GenerateContentResponse` objects loaded from recorded responses in
+  `fixtures/gemini/`, so request building and response parsing run against the actual
+  SDK types without network access.
+- **Integration tests** (`@pytest.mark.integration`) make a small number of real API calls
+  with loose assertions, since model output varies between runs. They are deselected by default.
+- **Re-recording fixtures**: run `python tests/record_gemini_fixtures.py` (real API calls)
+  after changing prompts, response schemas or the google-genai SDK version.
 
 ## Environment Variables
 
-The following environment variables are required for tests that use the Vertex AI and Jina APIs:
+Integration tests and fixture recording use either backend:
 
-- `GOOGLE_APPLICATION_CREDENTIALS`: Path to the Google Cloud service account credentials JSON file
+- `GEMINI_API_KEY`: Gemini Developer API key (preferred when set)
+- `GOOGLE_APPLICATION_CREDENTIALS`: Path to a Google Cloud service account key or
+  Application Default Credentials file, for Vertex AI
+- `DOC_PARSE_TEST_GEMINI_MODEL`: Model to use (default: `gemini-2.5-flash`)
 - `JINA_API_KEY`: Jina API key for HTML to Markdown conversion
 
-Tests that require these credentials will be skipped if the environment variables are not set.
+Tests that require credentials are skipped if they are not set.
 
 ## Test Data
 
@@ -50,32 +64,6 @@ The tests use sample files from the `test_files` directory:
 
 ## Important Notes
 
-1. The tests use real API calls to Google Vertex AI and Jina. This means:
-   - Tests will incur actual costs when run
-   - Tests will fail if credentials are invalid
-   - Tests may take longer to complete due to API latency
+1. Only integration tests (`pytest -m integration`) call the Gemini API and incur costs.
 
-2. No mocking is used in the test suite, as the focus is on ensuring all components work together correctly.
-
-3. The test suite includes proper setup and teardown to ensure resources are properly cleaned up after tests.
-
-## Test Design Principles
-
-This test suite follows several key best practices from pytest and general testing principles:
-
-1. **Fast Tests**: Most tests are designed to be quick, using minimal sample data
-2. **Independent Tests**: Each test is independent with proper setup/teardown via fixtures
-3. **Single-Purpose Tests**: Each test validates one specific behavior
-4. **Readable Tests**: Clear naming conventions and organization
-5. **Deterministic Tests**: Tests with AI components validate structure rather than exact content
-6. **Dependency Isolation**: Proper fixture usage with appropriate scopes
-
-## Adding New Tests
-
-When adding new tests, consider the following:
-
-1. Use the existing fixtures in `conftest.py` when possible
-2. Follow the naming convention `test_*` for test functions
-3. Keep tests focused on a single behavior
-4. Include proper cleanup in any test that creates resources
-5. Use the `pytest.mark.skipif` decorator for tests that require specific environment variables
+2. The test suite includes proper setup and teardown to ensure resources are properly cleaned up after tests.

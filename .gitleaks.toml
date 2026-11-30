@@ -40,6 +40,7 @@ regexes = [
   '''your-project-id''',
   '''your[-_]?project[-_]?id''',
   '''your[-_]?project''',
+  '''["']test-project["']''',  # Dummy project ID used in unit tests
 ]
 
 # Allowlist for path-based exclusions

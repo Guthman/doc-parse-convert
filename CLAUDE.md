@@ -4,42 +4,49 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`doc_parse_convert` is a Python library for document content extraction and conversion. It supports PDF document processing with AI-assisted extraction (Google Vertex AI/Gemini), EPUB conversion, and hierarchical document structure analysis.
+`doc_parse_convert` is a Python library for document content extraction and conversion. It supports PDF document processing with optional AI-assisted extraction (Gemini via the `google-genai` SDK, on Vertex AI or the Gemini Developer API), EPUB conversion, and hierarchical document structure analysis.
 
 ## Running Tests
 
 ```bash
-# Run all tests
+# Unit tests (default): fake Gemini client, no network, no credentials
 pytest
+
+# Integration tests: real (billed) API calls, deselected by default
+pytest -m integration
 
 # Run specific test file
 pytest tests/test_image_converter.py
-
-# Run with verbose output
-pytest -v
-
-# Run tests showing all output
-pytest -v --no-header --no-summary
 ```
 
-### Test Environment Variables
+### How AI is tested
 
-Tests that use AI features require these environment variables:
-- `GOOGLE_APPLICATION_CREDENTIALS`: Path to Google Cloud service account JSON file
+- Unit tests inject `tests/gemini_fakes.FakeGenaiClient` into `AIClient(config, client=...)` (or `PDFProcessor(config, ai_client=...)`). It returns real `google.genai.types.GenerateContentResponse` objects from recorded fixtures in `tests/fixtures/gemini/`.
+- Re-record fixtures with `python tests/record_gemini_fixtures.py` after changing prompts, schemas, or the SDK.
+- AI tests use `pytest.importorskip("google.genai")`, so the default suite also runs on a core-only install. `tests/test_optional_dependencies.py` verifies the core works with optional packages blocked.
+
+### Integration test credentials
+
+- `GEMINI_API_KEY`: Gemini Developer API (preferred when set)
+- `GOOGLE_APPLICATION_CREDENTIALS`: service account key or ADC file, for Vertex AI
 - `JINA_API_KEY`: Jina API key for HTML to Markdown conversion
-
-Tests requiring these credentials will be skipped if not set.
-
-**Important**: Tests use real API calls (incur costs, no mocking).
 
 ## Development Setup
 
 ```bash
-# Install in development mode
-pip install -e .
+# Install in development mode with all optional features
+pip install -e ".[all]"
 
-# Required dependencies are auto-installed from setup.py
+# Core only (no Google/AI dependencies)
+pip install -e .
 ```
+
+### Optional extras
+
+- `ai`: google-genai, google-auth, pydantic, tenacity. Needed for `ExtractionStrategy.AI`, `AIClient`, `image_extraction`.
+- `gcs`: google-auth. Needed for GCS uploads in `conversion/storage.py`.
+
+Core modules must not import these at module level. Import them lazily inside the AI/GCS code paths; `ai/client.py` and `storage.get_gcs_token` raise an `ImportError` naming the extra to install.
 
 ### External System Dependencies
 
@@ -64,10 +71,13 @@ Some features require external tools:
 
 **Processor Factory**: `ProcessorFactory` creates appropriate `DocumentProcessor` subclass based on file extension. Currently supports PDF; designed for future EPUB support.
 
-**AI Client Abstraction**: `AIClient` wraps Vertex AI/Gemini interactions with:
-- Retry logic (10 attempts with exponential temperature increase)
-- Comprehensive error logging with debug artifact saving (set `AI_DEBUG_DIR` env var)
+**AI Client Abstraction**: `AIClient` wraps the `google-genai` SDK with:
+- Backend selection: Gemini Developer API when `gemini_api_key` is set (pinned to API version `v1beta`, which supports JSON mode), otherwise Vertex AI (`project_id`, `vertex_ai_location`, service account file or ADC)
+- `generate_json(images, prompt, response_schema)`: the entry point used by extractors; callers never build SDK types themselves
+- Retry logic via `tenacity` (configurable attempts/backoff); client errors other than 408/429 are not retried
 - Structured output via JSON schemas (see `doc_parse_convert/ai/schemas.py`)
+
+**Lazy AI client**: `DocumentProcessor.ai_client` is created on first access, only when an AI strategy is configured. It can be injected via the constructor or `ProcessorFactory.create_processor(..., ai_client=...)`.
 
 **Image Conversion Layer**: `ImageConverter` (in `doc_parse_convert/utils/image.py`) converts PDF pages to images for AI processing. Supports context manager pattern and iteration.
 
@@ -81,7 +91,7 @@ doc_parse_convert/
 │   ├── pdf.py            # PDFProcessor implementation
 │   └── structure.py      # DocumentStructureExtractor for hierarchical analysis
 ├── ai/
-│   ├── client.py         # AIClient for Vertex AI/Gemini interaction
+│   ├── client.py         # AIClient for Gemini (google-genai) interaction
 │   ├── prompts.py        # AI prompt templates
 │   └── schemas.py        # JSON schemas for structured AI output
 ├── models/
@@ -107,9 +117,9 @@ doc_parse_convert/
 - Complete error diagnostics
 - Request parameters and response data
 
-**Credential Handling**: Supports both service account files (`service_account_file`) and Application Default Credentials (`use_application_default_credentials=True`)
+**Credential Handling**: Supports a Gemini API key (`gemini_api_key`), service account files (`service_account_file`) and Application Default Credentials (`use_application_default_credentials=True`). Secret fields are excluded from the `ProcessingConfig` repr.
 
-**Retry Logic**: AI calls use `tenacity` with 10 attempts, 5-second fixed wait, and progressive temperature increase (0.0 → 1.0) to handle transient failures
+**Retry Logic**: AI calls use `tenacity` with exponential backoff (`retry_attempts`, `retry_min_wait`, `retry_max_wait` in `ProcessingConfig`)
 
 ## Configuration
 
@@ -117,7 +127,7 @@ The library uses `ProcessingConfig` for all settings:
 
 ```python
 config = ProcessingConfig(
-    # Vertex AI settings
+    # Vertex AI settings (or gemini_api_key="..." for the Gemini Developer API)
     project_id="your-project-id",
     vertex_ai_location="us-central1",
     gemini_model_name="gemini-2.5-flash",
@@ -165,4 +175,4 @@ processor = ProcessorFactory.create_processor("document.pdf", config)
 
 ### AI vs Native extraction
 - **NATIVE**: Fast, no API costs, works if PDF has embedded TOC
-- **AI**: Slower, incurs Vertex AI costs, works on any PDF with visual structure
+- **AI**: Slower, incurs Gemini API costs, requires the `ai` extra, works on any PDF with visual structure

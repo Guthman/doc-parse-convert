@@ -5,6 +5,90 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Contains breaking changes; release as 0.8.0.
+
+### Security
+
+- Require Pillow `>=13.0.0,<14.0.0` to resolve Dependabot alerts for Pillow `<13.0.0`
+  (decompression-bomb check bypasses, PDF page-tree recursion/resource exhaustion, TIFF/WMF/APNG/MIC memory issues)
+- Require requests `>=2.32.4` (fixes CVE-2024-47081 `.netrc` credential leak)
+- Secret fields (`gemini_api_key`, `jina_api_token`, `service_account_json`) are excluded from the `ProcessingConfig` repr, so they no longer leak into logs
+
+### Changed (BREAKING)
+
+- AI and Google Cloud dependencies are now optional extras. The core install no longer pulls in any Google or AI packages
+  - `pip install "doc_parse_convert[ai]"` for AI-assisted extraction (`ExtractionStrategy.AI`, `AIClient`, `image_extraction`)
+  - `pip install "doc_parse_convert[gcs]"` for Google Cloud Storage uploads
+  - `pip install "doc_parse_convert[all]"` for everything
+  - Using an AI or GCS feature without its extra raises an `ImportError` naming the extra to install
+- Migrated from the deprecated Vertex AI SDK (`vertexai.generative_models`, `google-cloud-aiplatform`) to `google-genai`
+  - `AIClient.model` is now the model name (str) rather than a `GenerativeModel`; the SDK client is `AIClient.client`
+  - `GEMINI_SAFETY_CONFIG` was removed from `doc_parse_convert.config`; safety settings are now `doc_parse_convert.ai.client.GEMINI_SAFETY_SETTINGS`
+  - The no-op `HARM_CATEGORY_UNSPECIFIED` safety setting was dropped
+- `DocumentProcessor.ai_client` is created lazily on first use, and only when an AI extraction strategy is configured (previously whenever `project_id` and `vertex_ai_location` were set)
+- Raised minimum supported Python to `>=3.11` (Pillow 13 and PyMuPDF 2 no longer support Python 3.10, which is end-of-life)
+- Removed the unused `google-api-core` and `google-auth-oauthlib` dependencies
+
+### Added
+
+- Gemini Developer API support: set `ProcessingConfig.gemini_api_key` to use an API key instead of a Google Cloud project
+- `AIClient.generate_json(images, prompt, response_schema)` for image + prompt requests with structured JSON output
+- `AIClient(config, client=...)`, `PDFProcessor(config, ai_client=...)` and `ProcessorFactory.create_processor(..., ai_client=...)` accept pre-configured clients (sharing a client, testing)
+
+### Fixed
+
+- AI content extraction (`extract_chapter_text` with `ExtractionStrategy.AI`) always failed with "No valid images to process"
+- AI structure extraction returned flat `Chapter` objects instead of a `DocumentSection` hierarchy, so `export_structure()` failed; sections are now nested by level with page ranges
+- AI table-of-contents results are ordered by page across batches (previously each batch was ordered separately)
+- AI TOC and content extraction now respect `ProcessingConfig.image_quality` (previously always 300 DPI)
+- Client errors that cannot succeed on retry (e.g. HTTP 400/403/404) are no longer retried
+
+### Changed
+
+- Allow pymupdf 2.x (`>=1.25.0,<3.0.0`) and switch from the deprecated `fitz` import name to `pymupdf`
+- Declared previously missing runtime dependency `pathvalidate`
+- Updated GitHub Actions to Node 24-based versions (checkout v7, setup-python v7, upload-artifact v7, gitleaks-action v3); publish workflows now build with Python 3.12
+- Added a test workflow running the unit tests on Python 3.11-3.13 with and without optional dependencies
+- Tests no longer call real APIs by default: unit tests use a fake Gemini client with recorded responses, and real-API tests are opt-in via `pytest -m integration`
+
+## [0.7.0] - 2025-12-26
+
+### Changed (BREAKING)
+
+- Reworked image content extraction to a simplified, flat schema
+  - `ExtractedImageData` now exposes only `markdown_table` (Optional[str]) and `chart_data` (Optional[List[DataPoint]])
+  - `DataPoint` has just `label` (str) and `value` (float)
+  - **Removed** `ImageType`, `TableData`, `ChartData`, `CompoundData`, and the `image_type`, `description`, `content`, and `confidence` fields
+  - Motivation: the previous nested/recursive schema was unreliable and triggered Vertex AI API errors (InvalidArgument/503)
+  - Consequence: image classification, prose descriptions, compound sub-figure handling, and confidence scoring are no longer produced. Images that are neither a table nor a chart (photographs, diagrams, text blocks) return empty fields.
+- `upload_to_gcs` now auto-detects the upload `Content-Type` from the file extension (previously hardcoded to `text/html`)
+- Updated dependency version ranges
+  - Pillow: `>=9.0.0,<13.0.0` (expanded upper bound)
+  - tenacity: `>=8.0.0,<10.0.0` (expanded upper bound)
+- Raised minimum supported Python to `>=3.10` (the codebase uses PEP 604 / PEP 585 syntax)
+
+### Added
+
+- Optional `metadata` parameter to `ImageContentExtractor.extract()`
+  - Allows passing contextual information (chapter, page number, document title, etc.) into the extraction prompt
+- GCS batch upload utilities in `doc_parse_convert.conversion.storage`
+  - `upload_to_gcs_batch` for uploading many files in parallel, continuing on individual errors
+  - `upload_manifest_images` for uploading images referenced by a manifest and annotating each entry with its `gcs_url`
+  - `UploadResult` and `BatchUploadResult` result dataclasses
+- `upload_to_gcs` gained `gcs_prefix`, `content_type`, and `access_token` keyword arguments
+- New `gcs_default_prefix` configuration option for a default upload path prefix
+- `ProcessingConfig` now auto-loads `service_account_json` from `service_account_file` when only the file path is provided
+- New utility scripts for EPUB image extraction (in `todo/html-image-extraction/`)
+  - `analyze_xhtml_structure.py` for analyzing EPUB XHTML structure
+  - `extract_images_from_epub.py` for extracting images with comprehensive metadata
+
+### Improved
+
+- Image extraction prompt rewritten to be concise and focused on quantitative data (tables and chart data points), reducing API errors
+- Example script updated to demonstrate the simplified extraction API
+
 ## [0.6.0] - 2025-11-19
 
 ### Added

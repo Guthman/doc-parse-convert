@@ -1,4 +1,4 @@
-i# Security Policy
+# Security Policy
 
 ## Secret Scanning
 
@@ -148,5 +148,6 @@ If you discover a security vulnerability, please email the maintainer instead of
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 0.5.x   | :white_check_mark: |
-| < 0.5   | :x:                |
+| 0.7.x   | :white_check_mark: |
+| 0.6.x   | :white_check_mark: |
+| < 0.6   | :x:                |

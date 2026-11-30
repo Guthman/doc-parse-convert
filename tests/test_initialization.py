@@ -1,30 +1,54 @@
-from doc_parse_convert.config import ProcessingConfig
+import sys
+from unittest.mock import patch
+
 import pytest
 
+from doc_parse_convert.config import ProcessingConfig, ExtractionStrategy
 from doc_parse_convert.extraction.pdf import PDFProcessor
 
 
-def test_single_ai_client_initialization():
-    """Test that AI client is only initialized once."""
-    config = ProcessingConfig(
-        project_id="test-project",
-        vertex_ai_location="us-central1",
-        gemini_model_name="gemini-2.5-flash"
-    )
+def test_no_ai_client_for_native_strategies():
+    """Native-only processing never creates an AI client."""
+    processor = PDFProcessor(ProcessingConfig(project_id="test-project"))
+    assert processor.ai_client is None
 
-    # This test is conceptual. To properly test this, we would need to mock
-    # the AIClient's __init__ method and assert it's called only once.
-    # For now, we'll just check that the client is not None after initialization.
+
+def test_injected_ai_client_is_used(processing_config):
+    """An injected AI client is used as-is."""
+    sentinel = object()
+    processor = PDFProcessor(processing_config, ai_client=sentinel)
+    assert processor.ai_client is sentinel
+
+
+def test_ai_client_created_lazily_once(processing_config):
+    """The AI client is created on first access and reused afterwards."""
+    pytest.importorskip("google.genai", reason="requires the [ai] extra")
+    with patch("doc_parse_convert.ai.client.AIClient") as mock_ai_client:
+        processor = PDFProcessor(processing_config)
+        mock_ai_client.assert_not_called()
+
+        assert processor.ai_client is mock_ai_client.return_value
+        assert processor.ai_client is mock_ai_client.return_value
+        mock_ai_client.assert_called_once_with(processing_config)
+
+
+def test_ai_client_creation_failure_is_logged_not_raised(processing_config):
+    """Credential problems leave ai_client unset; AI calls then fail with a clear error."""
+    pytest.importorskip("google.genai", reason="requires the [ai] extra")
+    with patch("doc_parse_convert.ai.client.AIClient", side_effect=RuntimeError("no credentials")) as mock_ai_client:
+        processor = PDFProcessor(processing_config)
+        assert processor.ai_client is None
+        assert processor.ai_client is None
+        mock_ai_client.assert_called_once()
+
+
+def test_missing_ai_extra_raises_helpful_import_error(monkeypatch):
+    """Using an AI strategy without the [ai] extra explains how to install it."""
+    # Simulate google-genai not being installed
+    monkeypatch.setitem(sys.modules, "google.genai", None)
+    monkeypatch.delitem(sys.modules, "doc_parse_convert.ai.client", raising=False)
+
+    config = ProcessingConfig(toc_extraction_strategy=ExtractionStrategy.AI)
     processor = PDFProcessor(config)
-
-    # Should have AI client from base class
-    assert processor.ai_client is not None
-
-    # The real check would be to see if `_initialize_ai_client` in the base
-    # class was called, and that the one in PDFProcessor.load was not.
-    # Since we removed the code, a simple assertion is sufficient for now.
-
-    # Let's also check that it's none if config is missing
-    config_no_ai = ProcessingConfig()
-    processor_no_ai = PDFProcessor(config_no_ai)
-    assert processor_no_ai.ai_client is None
+    with pytest.raises(ImportError, match=r"doc_parse_convert\[ai\]"):
+        processor.ai_client

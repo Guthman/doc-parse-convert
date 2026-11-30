@@ -3,7 +3,6 @@ End-to-end tests for the document processing pipeline.
 """
 
 import pytest
-import os
 from doc_parse_convert.config import ProcessingConfig, ExtractionStrategy
 from doc_parse_convert.utils.factory import ProcessorFactory
 from doc_parse_convert.extraction.structure import DocumentStructureExtractor
@@ -96,98 +95,42 @@ def test_document_to_images_conversion(pdf_sample_path, temp_output_dir):
             assert output_path.stat().st_size > 0
 
 
-@pytest.mark.skipif(not os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"),
-                    reason="Requires Vertex AI credentials")
-def test_ai_toc_extraction_with_real_api(pdf_sample_path, processing_config):
-    """Test AI-based TOC extraction with the real Vertex API."""
-    # Set only TOC extraction strategy to AI
-    processing_config.toc_extraction_strategy = ExtractionStrategy.AI
-    processing_config.content_extraction_strategy = ExtractionStrategy.NATIVE  # Keep content extraction as NATIVE
+@pytest.mark.integration
+def test_ai_toc_extraction_with_real_api(pdf_sample_path, live_processing_config):
+    """Test AI-based TOC extraction with the real Gemini API."""
+    live_processing_config.content_extraction_strategy = ExtractionStrategy.NATIVE
+    # Keep the request small: the TOC pages are at the start of the document
+    live_processing_config.max_pages_for_preview = 5
 
-    # Create processor
-    processor = None
+    processor = ProcessorFactory.create_processor(pdf_sample_path, live_processing_config)
     try:
-        processor = ProcessorFactory.create_processor(pdf_sample_path, processing_config)
-
-        # Extract TOC with AI
-        try:
-            chapters = processor.get_table_of_contents()
-
-            # Validation assertions
-            assert chapters is not None
-            assert isinstance(chapters, list)
-            assert len(chapters) > 0
-
-            # Validate chapter properties
-            for chapter in chapters:
-                assert chapter.title is not None
-                assert chapter.start_page >= 0
-                assert chapter.level > 0
-
-            # Special check for consecutive chapters
-            for i in range(1, len(chapters)):
-                assert chapters[i].start_page >= chapters[i-1].start_page, "Chapters should have non-descending page numbers"
-
-            # Log number of chapters found
-            print(f"Successfully extracted {len(chapters)} chapters using AI method")
-
-        except Exception as e:
-            pytest.fail(f"AI TOC extraction failed with error: {str(e)}")
-    finally:
-        if processor:
-            processor.close()
-
-
-@pytest.mark.skipif(not os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"),
-                    reason="Requires Vertex AI credentials")
-def test_ai_content_extraction_with_real_api(pdf_sample_path, processing_config):
-    """Test AI-based content extraction with the real Vertex API."""
-    # Set only content extraction strategy to AI
-    processing_config.toc_extraction_strategy = ExtractionStrategy.NATIVE  # Use NATIVE for TOC
-    processing_config.content_extraction_strategy = ExtractionStrategy.AI
-
-    # Create processor
-    processor = None
-    try:
-        processor = ProcessorFactory.create_processor(pdf_sample_path, processing_config)
-
-        # Get chapters using NATIVE method
         chapters = processor.get_table_of_contents()
-        assert chapters is not None
-        assert len(chapters) > 0, "No chapters found in document"
 
-        # Test content extraction on first chapter
-        try:
-            # Only process a small part (first 2 pages) to keep test duration reasonable
-            small_chapter = Chapter(
-                title=chapters[0].title,
-                start_page=chapters[0].start_page,
-                end_page=min(chapters[0].start_page + 1, processor.doc.page_count - 1),
-                level=chapters[0].level
-            )
-
-            # Extract content with AI
-            chapter_content = processor.extract_chapter_text(small_chapter)
-
-            # Validate extracted content
-            assert chapter_content is not None
-            assert chapter_content.title == small_chapter.title
-            assert len(chapter_content.pages) > 0
-
-            # Check for rich content features
-            first_page = chapter_content.pages[0]
-            assert first_page.chapter_text is not None
-            assert len(first_page.chapter_text) > 0
-
-            # AI extraction should recognize structured content
-            assert hasattr(first_page, 'text_boxes')
-            assert hasattr(first_page, 'tables')
-            assert hasattr(first_page, 'figures')
-
-            print(f"Successfully extracted chapter text with AI method (found {len(chapter_content.pages)} pages)")
-
-        except Exception as e:
-            pytest.fail(f"AI content extraction failed with error: {str(e)}")
+        # Model output varies between runs, so only check its shape
+        assert len(chapters) > 0
+        for chapter in chapters:
+            assert chapter.title
+            assert chapter.start_page >= 0
+            assert chapter.level > 0
+        start_pages = [c.start_page for c in chapters]
+        assert start_pages == sorted(start_pages)
     finally:
-        if processor:
-            processor.close()
+        processor.close()
+
+
+@pytest.mark.integration
+def test_ai_content_extraction_with_real_api(pdf_sample_path, live_processing_config):
+    """Test AI-based content extraction with the real Gemini API."""
+    live_processing_config.toc_extraction_strategy = ExtractionStrategy.NATIVE
+
+    processor = ProcessorFactory.create_processor(pdf_sample_path, live_processing_config)
+    try:
+        # Two pages keep the test fast and cheap
+        chapter = Chapter(title="Test Chapter", start_page=4, end_page=6, level=1)
+        chapter_content = processor.extract_chapter_text(chapter)
+
+        assert chapter_content.title == chapter.title
+        assert len(chapter_content.pages) > 0
+        assert chapter_content.pages[0].chapter_text
+    finally:
+        processor.close()

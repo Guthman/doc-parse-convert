@@ -49,15 +49,20 @@ from doc_parse_convert import convert_epub_to_html
 
 ### Python Dependencies
 
-The package automatically installs all required Python dependencies, including:
+The package automatically installs its core Python dependencies:
 
 - pymupdf (PyMuPDF)
-- google-cloud-aiplatform
 - pillow
-- tenacity
 - ebooklib
 - beautifulsoup4
 - requests
+- pathvalidate
+
+Optional features are installed with extras:
+
+- `pip install "doc_parse_convert[ai]"`: AI-assisted extraction (google-genai, google-auth, pydantic, tenacity)
+- `pip install "doc_parse_convert[gcs]"`: Google Cloud Storage uploads (google-auth)
+- `pip install "doc_parse_convert[all]"`: all optional features
 
 ### System Dependencies
 

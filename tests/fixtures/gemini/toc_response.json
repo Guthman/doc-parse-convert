@@ -1,0 +1,35 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "[{\"t\":\"Letter from the Project Leads\",\"p\":1,\"l\":1},{\"t\":\"What’s New in the 2025 Top 10\",\"p\":1,\"l\":2},{\"t\":\"Moving Forward\",\"p\":2,\"l\":1},{\"t\":\"LLM01:2025 Prompt Injection\",\"p\":3,\"l\":1},{\"t\":\"Description\",\"p\":3,\"l\":2},{\"t\":\"Types of Prompt Injection Vulnerabilities\",\"p\":3,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":4,\"l\":2},{\"t\":\"Example Attack Scenarios\",\"p\":5,\"l\":2},{\"t\":\"Reference Links\",\"p\":6,\"l\":2},{\"t\":\"Related Frameworks and Taxonomies\",\"p\":6,\"l\":2},{\"t\":\"LLM02:2025 Sensitive Information Disclosure\",\"p\":7,\"l\":1},{\"t\":\"Description\",\"p\":7,\"l\":2},{\"t\":\"Common examples of Vulnerability\",\"p\":7,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":8,\"l\":2},{\"t\":\"Example Attack Scenarios\",\"p\":9,\"l\":2},{\"t\":\"Reference Links\",\"p\":9,\"l\":2},{\"t\":\"Related Frameworks and Taxonomies\",\"p\":9,\"l\":2},{\"t\":\"LLM03:2025 Supply Chain\",\"p\":11,\"l\":1},{\"t\":\"Description\",\"p\":11,\"l\":2},{\"t\":\"Common Examples of Risks\",\"p\":11,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":12,\"l\":2},{\"t\":\"Sample Attack Scenarios\",\"p\":13,\"l\":2},{\"t\":\"Reference Links\",\"p\":15,\"l\":2},{\"t\":\"Related Frameworks and Taxonomies\",\"p\":15,\"l\":2},{\"t\":\"LLM04: Data and Model Poisoning\",\"p\":16,\"l\":1},{\"t\":\"Description\",\"p\":16,\"l\":2},{\"t\":\"Common examples of Vulnerability\",\"p\":16,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":17,\"l\":2},{\"t\":\"Example Attack Scenarios\",\"p\":17,\"l\":2},{\"t\":\"Reference Links\",\"p\":18,\"l\":2},{\"t\":\"Related Frameworks and Taxonomies\",\"p\":18,\"l\":2},{\"t\":\"LLM05:2025 Improper Output Handling\",\"p\":19,\"l\":1},{\"t\":\"Description\",\"p\":19,\"l\":2},{\"t\":\"Common Examples of Vulnerability\",\"p\":19,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":20,\"l\":2},{\"t\":\"Example Attack Scenarios\",\"p\":20,\"l\":2},{\"t\":\"Reference Links\",\"p\":21,\"l\":2},{\"t\":\"LLM06:2025 Excessive Agency\",\"p\":22,\"l\":1},{\"t\":\"Description\",\"p\":22,\"l\":2},{\"t\":\"Common Examples of Risks\",\"p\":22,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":23,\"l\":2},{\"t\":\"Example Attack Scenarios\",\"p\":25,\"l\":2},{\"t\":\"Reference Links\",\"p\":25,\"l\":2},{\"t\":\"LLM07:2025 System Prompt Leakage\",\"p\":26,\"l\":1},{\"t\":\"Description\",\"p\":26,\"l\":2},{\"t\":\"Common Examples of Risk\",\"p\":26,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":27,\"l\":2},{\"t\":\"Example Attack Scenarios\",\"p\":28,\"l\":2},{\"t\":\"Reference Links\",\"p\":28,\"l\":2},{\"t\":\"Related Frameworks and Taxonomies\",\"p\":28,\"l\":2},{\"t\":\"LLM08:2025 Vector and Embedding Weaknesses\",\"p\":29,\"l\":1},{\"t\":\"Description\",\"p\":29,\"l\":2},{\"t\":\"Common Examples of Risks\",\"p\":29,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":30,\"l\":2},{\"t\":\"Example Attack Scenarios\",\"p\":30,\"l\":2},{\"t\":\"Reference Links\",\"p\":31,\"l\":2},{\"t\":\"LLM09:2025 Misinformation\",\"p\":32,\"l\":1},{\"t\":\"Description\",\"p\":32,\"l\":2},{\"t\":\"Common Examples of Risk\",\"p\":32,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":33,\"l\":2},{\"t\":\"Example Attack Scenarios\",\"p\":34,\"l\":2},{\"t\":\"Reference Links\",\"p\":34,\"l\":2},{\"t\":\"Related Frameworks and Taxonomies\",\"p\":34,\"l\":2},{\"t\":\"LLM10:2025 Unbounded Consumption\",\"p\":35,\"l\":1},{\"t\":\"Description\",\"p\":35,\"l\":2},{\"t\":\"Common Examples of Vulnerability\",\"p\":35,\"l\":2},{\"t\":\"Prevention and Mitigation Strategies\",\"p\":36,\"l\":2},{\"t\":\"Example Attack Scenarios\",\"p\":37,\"l\":2},{\"t\":\"Reference Links\",\"p\":38,\"l\":2},{\"t\":\"Related Frameworks and Taxonomies\",\"p\":38,\"l\":2},{\"t\":\"Appendix 1: LLM Application Architecture and Threat Modeling\",\"p\":39,\"l\":1},{\"t\":\"Project Sponsors\",\"p\":40,\"l\":1},{\"t\":\"Supporters\",\"p\":41,\"l\":1}]"
+          }
+        ],
+        "role": "model"
+      },
+      "finish_reason": "STOP",
+      "index": 0
+    }
+  ],
+  "model_version": "gemini-2.5-flash",
+  "response_id": "uzwNa9j0LLXmnsEPraXhwAY",
+  "usage_metadata": {
+    "candidates_token_count": 1220,
+    "prompt_token_count": 1431,
+    "prompt_tokens_details": [
+      {
+        "modality": "TEXT",
+        "token_count": 141
+      },
+      {
+        "modality": "IMAGE",
+        "token_count": 1290
+      }
+    ],
+    "thoughts_token_count": 62911,
+    "total_token_count": 65562
+  },
+  "automatic_function_calling_history": []
+}

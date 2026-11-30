@@ -4,9 +4,8 @@ Configuration for document processing.
 
 import logging
 from enum import Enum
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
-from vertexai.generative_models import HarmCategory, HarmBlockThreshold
 
 # Configure logging
 import os
@@ -52,15 +51,6 @@ if file_log_level > logging.DEBUG:
     logger.info("Set DOC_PARSE_LOG_LEVEL=DEBUG environment variable to enable debug logging")
 logger.warning("SECURITY: Debug logging may expose sensitive credentials - use only for development")
 
-# Safety settings for Gemini model
-GEMINI_SAFETY_CONFIG = {
-    HarmCategory.HARM_CATEGORY_UNSPECIFIED: HarmBlockThreshold.BLOCK_ONLY_HIGH,
-    HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT: HarmBlockThreshold.BLOCK_ONLY_HIGH,
-    HarmCategory.HARM_CATEGORY_HARASSMENT: HarmBlockThreshold.BLOCK_ONLY_HIGH,
-    HarmCategory.HARM_CATEGORY_HATE_SPEECH: HarmBlockThreshold.BLOCK_ONLY_HIGH,
-    HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT: HarmBlockThreshold.BLOCK_ONLY_HIGH,
-}
-
 # Allowed pandoc executables (whitelist)
 ALLOWED_PANDOC_EXECUTABLES = [
     "pandoc",                                      # Unix-like systems (in PATH)
@@ -81,17 +71,20 @@ class ExtractionStrategy(Enum):
 @dataclass
 class ProcessingConfig:
     """Configuration for document processing."""
-    # Google Cloud & Vertex AI configuration
+    # Gemini configuration (requires the [ai] extra).
+    # Use Vertex AI (project_id + credentials) or the Gemini Developer API (gemini_api_key).
     project_id: Optional[str] = None
     vertex_ai_location: Optional[str] = None
     gemini_model_name: Optional[str] = None
     service_account_file: Optional[str] = None
     use_application_default_credentials: bool = False
+    gemini_api_key: Optional[str] = field(default=None, repr=False)  # Gemini Developer API key; takes precedence over Vertex AI settings
 
     # GCS & Jina configuration for HTML to Markdown conversion
-    jina_api_token: Optional[str] = None
+    jina_api_token: Optional[str] = field(default=None, repr=False)
     gcs_bucket_name: Optional[str] = None
-    service_account_json: Optional[str] = None  # Raw JSON string of service account credentials
+    service_account_json: Optional[str] = field(default=None, repr=False)  # Raw JSON string of service account credentials
+    gcs_default_prefix: Optional[str] = None  # Default path prefix for uploads
 
     # Extraction strategy configuration
     toc_extraction_strategy: ExtractionStrategy = ExtractionStrategy.NATIVE  # Strategy for table of contents extraction
@@ -117,6 +110,18 @@ class ProcessingConfig:
 
     def __post_init__(self):
         """Validate configuration after initialization."""
+        # Auto-populate service_account_json from service_account_file if not provided
+        if self.service_account_file and not self.service_account_json:
+            try:
+                sa_path = Path(self.service_account_file)
+                if sa_path.exists():
+                    self.service_account_json = sa_path.read_text(encoding='utf-8')
+                    logger.debug("Loaded service_account_json from service_account_file")
+                else:
+                    logger.warning(f"Service account file not found: {self.service_account_file}")
+            except Exception as e:
+                logger.warning(f"Failed to read service account file: {e}")
+
         # Validate pandoc executable
         if self.pandoc_executable not in ALLOWED_PANDOC_EXECUTABLES:
             raise ValueError(
