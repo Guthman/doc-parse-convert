@@ -22,6 +22,19 @@ from doc_parse_convert.config import ProcessingConfig
 # =============================================================================
 
 
+def uploads_by_name(outcomes: dict):
+    """side_effect for a mocked upload_to_gcs that answers per file name.
+
+    Uploads run in a thread pool, so outcomes must not depend on call order.
+    """
+    def fake_upload(file_path, config, **kwargs):
+        outcome = outcomes[Path(file_path).name]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+    return fake_upload
+
+
 @pytest.fixture
 def mock_config():
     """Create a mock ProcessingConfig with GCS settings."""
@@ -359,12 +372,12 @@ class TestUploadToGcsBatch:
     def test_batch_mixed_success_failure(self, mock_get_token, mock_upload, mock_config):
         """Test batch with mixed success/failure continues and collects all results."""
         mock_get_token.return_value = "test-token"
-        mock_upload.side_effect = [
-            "https://storage.googleapis.com/bucket/file1.png",
-            Exception("Upload failed for file2"),
-            "https://storage.googleapis.com/bucket/file3.png",
-            Exception("Upload failed for file4"),
-        ]
+        mock_upload.side_effect = uploads_by_name({
+            "file1.png": "https://storage.googleapis.com/bucket/file1.png",
+            "file2.png": Exception("Upload failed for file2"),
+            "file3.png": "https://storage.googleapis.com/bucket/file3.png",
+            "file4.png": Exception("Upload failed for file4"),
+        })
 
         file_paths = [
             Path("/test/file1.png"),
@@ -648,10 +661,10 @@ class TestUploadManifestImages:
         # Third file exists but upload fails
         mock_exists.side_effect = [True, False, True]
         mock_get_token.return_value = "test-token"
-        mock_upload.side_effect = [
-            "https://storage.googleapis.com/bucket/image1.png",
-            Exception("Upload failed"),
-        ]
+        mock_upload.side_effect = uploads_by_name({
+            "image1.png": "https://storage.googleapis.com/bucket/image1.png",
+            "image3.png": Exception("Upload failed"),
+        })
 
         manifest = [
             {"filename": "image1.png", "page": 1},
